@@ -8,11 +8,10 @@
 
 ## **2. 基本方針**
 
-- Rhombusを使用する。
-- マクロによる内部DSL（Embedded DSL）として実装する。
+- ElixirのマクロでCSV変換を宣言できるようにする。
 - 宣言的で簡潔な構文を目指す。
-- 独自のパーサーや評価器の実装は極力避け、Rhombusの既存機能を活用する。
-- 宣言名は識別子、CSVの列名は文字列リテラルとして扱う。
+- 独自のパーサーや評価器の実装は極力避け、既存機能を活用する。
+- 宣言名は `rakuten_header` のように変数と同じ書き方にする。CSVの列名は文字列リテラルとして扱う。
 - 日本語を含むCSVの列名をそのまま記述できるようにする。
 
 ## **3. 基本的なキーワード**
@@ -24,10 +23,10 @@
 | `transform` | ソース間の変換の宣言      |
 | `encoding`  | 文字コードの指定        |
 | `delimiter` | 区切り文字の指定        |
-| `->`        | 変換元と変換先の関係の表現   |
+| `from`、`to` | 変換元と変換先の指定       |
 | `col`       | 変換元の列の参照        |
 
-`col` は予約語ではなく、関数またはマクロとして実装することも考えられる。
+`header`、`source`、`transform` はDSLで定義するマクロの候補。`col` は現在の入力行から値を取り出す関数またはマクロとして考える。
 
 ## **4. 構文案**
 
@@ -35,119 +34,98 @@
 
 CSVのヘッダーを宣言する。
 
-```rhombus
-header rakuten_header:
-  "利用日"
-  "利用店名・商品名"
+```elixir
+header rakuten_header, [
+  "利用日",
+  "利用店名・商品名",
   "利用金額"
+]
 
-header transaction_header:
-  "date"
-  "description"
-  "amount"
+header transaction_header, [
+  "date",
+  "description",
+  "amount",
   "account"
+]
 ```
 
 - CSV上の列名をそのまま記述する。
 - 列名は文字列リテラルとする。
-- 宣言順を列の順序として扱う。
+- リストに並べた順を列の順序として扱う。
+- マクロは `rakuten_header` を識別子の構文木として受け取り、後続の宣言から同じ名前で参照できるようにする。
 
 ### **source**
 
 CSVのフォーマットを宣言する。
 
-```rhombus
-source rakuten:
-  encoding: "CP932"
-  delimiter: ","
+```elixir
+source rakuten,
+  encoding: "CP932",
+  delimiter: ",",
   header: rakuten_header
 
-source transaction:
-  encoding: "UTF-8"
-  delimiter: ","
+source transaction,
+  encoding: "UTF-8",
+  delimiter: ",",
   header: transaction_header
 ```
 
 - 特定のCSVファイルではなく、CSVの形式を表現する。
 - 入力と出力を区別せず、同じ `source` として扱う。
-- `header` によってヘッダー定義を参照する。
+- `header:` にヘッダーの宣言名を指定する。
 
 ### **transform**
 
 ソース間の変換を宣言する。
 
-```rhombus
-transform rakuten -> transaction:
-  "date": parse_date(col("利用日"), "yyyy/MM/dd")
-  "description": col("利用店名・商品名")
-  "amount": -parse_int(col("利用金額"))
-  "account": "楽天カード"
+```elixir
+transform from: rakuten, to: transaction do
+  %{
+    "date" => parse_date(col("利用日"), "yyyy/MM/dd"),
+    "description" => col("利用店名・商品名"),
+    "amount" => -parse_int(col("利用金額")),
+    "account" => "楽天カード"
+  }
+end
 ```
 
-- 左辺に変換先の列名を指定する。
-- 右辺に値を生成する式を記述する。
-- `col` によって変換元の列を参照する。
-- 右辺の式にはRhombusの関数や演算子を利用する。
-- マッピングの記述順には意味を持たせず、出力順序は変換先のヘッダー定義に従う。
+- `from:` と `to:` に変換元と変換先の `source` の名前を指定する。
+- `do` ブロックに、変換先の列名と値を求める式の対応をマップで記述する。
+- `col` で入力行の列を参照し、Elixirの関数や演算子で値を計算する。`parse_date` と `parse_int` は変換用の補助関数の例。
+- 出力順序は変換先のヘッダー定義に従う。
 
 ## **5. 全体の構文例**
 
-```rhombus
-#lang rhombus
+区切り文字の既定値をカンマとした場合の例。
 
-header rakuten_header:
-  "利用日"
-  "利用店名・商品名"
+```elixir
+header rakuten_header, [
+  "利用日",
+  "利用店名・商品名",
   "利用金額"
+]
 
-header transaction_header:
-  "date"
-  "description"
-  "amount"
+header transaction_header, [
+  "date",
+  "description",
+  "amount",
   "account"
+]
 
-source rakuten:
-  encoding: "CP932"
+source rakuten,
+  encoding: "CP932",
   header: rakuten_header
 
-source transaction:
-  encoding: "UTF-8"
+source transaction,
+  encoding: "UTF-8",
   header: transaction_header
 
-transform rakuten -> transaction:
-  "date": parse_date(col("利用日"), "yyyy/MM/dd")
-  "description": col("利用店名・商品名")
-  "amount": -parse_int(col("利用金額"))
-  "account": "楽天カード"
+transform from: rakuten, to: transaction do
+  %{
+    "date" => parse_date(col("利用日"), "yyyy/MM/dd"),
+    "description" => col("利用店名・商品名"),
+    "amount" => -parse_int(col("利用金額")),
+    "account" => "楽天カード"
+  }
+end
 ```
-
-## **6. 実装上の方向性**
-
-- `header`、`source`、`transform` は `defn.macro` を利用した構文拡張を検討する。
-- 各宣言は通常のRhombusのデータ構造や関数に展開する。
-- 変換式の評価はRhombusの既存機能に委ねる。
-- CSVの読み書きやデータ変換は通常の関数として実装する。
-- 開発タスクの管理には `just` の利用を検討する。
-- Rhombusの実行ファイルの環境依存パスを避けるため、`racket -y` や `raco` の利用も検討する。
-
-## **7. 今後の検討事項**
-
-- 宣言間の名前解決
-- 変換元の行にアクセスする仕組み
-- 変換定義の静的検証
-- 列の型や制約の表現
-- 行のフィルタリング
-- 欠損値や変換エラーの扱い
-- 変換の実行方法
-- 複数の変換定義の管理
-
-## **8. 参考資料**
-
-Rhombus公式ドキュメント：
-
-- [Definition and Declaration Macros](https://docs.racket-lang.org/rhombus-guide/defn-macro.html?utm_source=chatgpt.com)
-- [Expression Macros](https://docs.racket-lang.org/rhombus-guide/expr-macro.html?utm_source=chatgpt.com)
-- [Shrubbery Notation](https://docs.racket-lang.org/shrubbery/?utm_source=chatgpt.com)
-- [Running Rhombus Programs](https://docs.racket-lang.org/rhombus-guide/running-cmdline.html?utm_source=chatgpt.com)
-
-ここで示したキーワードや構文はあくまで設計のたたき台であり、動作検証は行っていない。Rhombusのマクロ機構との相性や実装の複雑さを確認しながら、必要に応じて変更すること。

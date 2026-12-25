@@ -1,18 +1,17 @@
 # CSV Transformation Language
 
-Rhombus向けのCSVを別のCSVに変換するためのDSL
+CSVを別の形式のCSVに変換する処理を宣言的に記述する、Elixir向けのDSLです。
+
+[Elixirの採用理由](docs/implementation_language.md)
 
 ## 環境
 
-- Racket 9.3
-- Rhombus 1.1
+- Elixir 1.20.5
+- Erlang/OTP 28.5
 
 ## 環境構築
 
-```
+```sh
 mise install
-```
-
-```
-raco pkg install rhombus-main
+mise exec -- elixir --version
 ```

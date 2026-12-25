@@ -1,4 +1,4 @@
-RhombusでCSVを変換するためのDSLを作るための実装方針
+ElixirでCSVを変換するためのDSLを作るための実装方針
 
 ## 思想
 
