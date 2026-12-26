@@ -1,6 +1,6 @@
 # クラウド開発環境
 
-リポジトリのルートで `mise install` を実行します。Elixir と Erlang/OTP のバージョンは [mise.toml](../mise.toml) で指定しています。
+リポジトリのルートで `mise install` を実行します。Elixir と Erlang/OTP のバージョンは [mise.toml](../../mise.toml) で指定しています。
 
 Bash で `mix` を直接使うには、現在のシェルで mise の shim を PATH に追加します。
 
