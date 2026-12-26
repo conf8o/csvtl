@@ -1,0 +1,33 @@
+defmodule Csvtl.DSLTest do
+  use ExUnit.Case, async: true
+  alias Csvtl.Card
+
+  test "headers retain types and declaration order and can be referenced by name" do
+    assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]
+    transform = Card.rakuten_normalize()
+    assert transform.from == Card.rakuten()
+    assert transform.to == Card.transaction()
+  end
+
+  test "the documented transform copies, trims, classifies and combines typed values" do
+    row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => " ローソン ", "利用金額" => 1200}
+
+    assert Csvtl.transform_row(row, Card.rakuten_normalize()) == %{
+             "利用日" => ~D[2026-12-25],
+             "店名" => "ローソン",
+             "ジャンル" => "コンビニ",
+             "金額" => 1200,
+             "取引区分" => "支払い",
+             "摘要" => "ローソン（1200円）"
+           }
+  end
+
+  test "clauses match in order, including guards and default" do
+    for {amount, category} <- [{0, "無料"}, {-50, "返金"}, {50, "支払い"}] do
+      row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => "書店", "利用金額" => amount}
+
+      assert %{"取引区分" => ^category, "ジャンル" => "雑費"} =
+               Csvtl.transform_row(row, Card.rakuten_normalize())
+    end
+  end
+end
