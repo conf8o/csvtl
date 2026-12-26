@@ -14,7 +14,7 @@ defmodule Csvtl.ConversionTest do
     -50,2026-12-26,"本,文具"
     """
 
-    output = Csvtl.convert(input, Csvtl.Card.rakuten_normalize())
+    output = Csvtl.convert(input, Fixtures.Card.rakuten_normalize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["利用日", "店名", "ジャンル", "金額", "取引区分", "摘要"],

@@ -1,6 +1,6 @@
 defmodule Csvtl.DSLTest do
   use ExUnit.Case, async: true
-  alias Csvtl.Card
+  alias Fixtures.Card
 
   test "headers retain types and declaration order and can be referenced by name" do
     assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]

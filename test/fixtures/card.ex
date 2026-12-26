@@ -1,4 +1,4 @@
-defmodule Csvtl.Card do
+defmodule Fixtures.Card do
   import Csvtl
 
   header rakuten do

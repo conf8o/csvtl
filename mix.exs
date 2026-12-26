@@ -4,6 +4,7 @@ defmodule Csvtl.MixProject do
   def project do
     [
       app: :csvtl,
+      elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/fixtures"], else: ["lib"]),
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
