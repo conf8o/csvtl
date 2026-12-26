@@ -6,6 +6,13 @@ ElixirでCSVを変換するためのDSLを作るための実装方針
 - 簡潔な構文
 - 意味が明瞭な記号
 
+## ファイルパスと名前空間
+
+- `lib/` または `test/` からの相対パスを、ファイルのトップレベルのモジュール名と一致させる。モジュール名を `Macro.underscore/1` で変換したパスに `.ex` または `.exs` を付ける。
+  - `Csvtl.Types` → `lib/csvtl/types.ex`
+  - `Csvtl.TypesTest` → `test/csvtl/types_test.exs`
+  - `Fixtures.Card` → `test/fixtures/card.ex`
+
 ## 進め方
 
 - `logs/` 配下にアイデアや設計の議論を積んでいく。
