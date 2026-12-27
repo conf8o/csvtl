@@ -4,7 +4,7 @@ defmodule Csvtl do
 
   モジュール内で `import Csvtl` し、`header` と `transform` を宣言します。
   各宣言は同名の引数なしの関数になります。例えば、`Card` で宣言した
-  `rakuten_normalize` は `Csvtl.convert(csv, Card.rakuten_normalize())`
+  `rakuten_normalize` は `Csvtl.run(csv, Card.rakuten_normalize())`
   で実行できます。
   """
 
@@ -69,7 +69,7 @@ defmodule Csvtl do
   ヘッダー付きのCSV文字列を変換し、出力ヘッダーの宣言順でCSV文字列を返します。
   日付にはISO 8601形式（YYYY-MM-DD）を使います。
   """
-  def convert(csv, transform) do
+  def run(csv, transform) do
     [labels | rows] = CSV.parse_string(csv, skip_headers: false)
     output_labels = Enum.map(transform.to, &elem(&1, 0))
 

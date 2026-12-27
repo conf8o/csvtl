@@ -1,4 +1,4 @@
-defmodule Csvtl.ConversionTest do
+defmodule Csvtl.RunTest do
   use ExUnit.Case, async: true
 
   test "column returns a reusable accessor for a typed row" do
@@ -7,14 +7,14 @@ defmodule Csvtl.ConversionTest do
     assert amount.(%{"利用金額" => -50}) == -50
   end
 
-  test "converts CSV by column name and emits the declared output order" do
+  test "transforms CSV by column name and emits the declared output order" do
     input = """
     利用金額,利用日,利用店名・商品名
     1200,2026-12-25, ローソン\s
     -50,2026-12-26,"本,文具"
     """
 
-    output = Csvtl.convert(input, Fixtures.Card.rakuten_normalize())
+    output = Csvtl.run(input, Fixtures.Card.rakuten_normalize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["利用日", "店名", "ジャンル", "金額", "取引区分", "摘要"],
@@ -52,7 +52,7 @@ defmodule Csvtl.ConversionTest do
   end
 
   test "each rule sees the original row and the header determines output order" do
-    output = Csvtl.convert("金額\n-50\n0\n20\n", Summary.summarize())
+    output = Csvtl.run("金額\n-50\n0\n20\n", Summary.summarize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["取引区分", "金額"],
