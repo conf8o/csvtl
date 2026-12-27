@@ -23,6 +23,45 @@ defmodule Csvtl.TransformTest do
            ]
   end
 
+  test "starts parsing at the specified line after metadata and a blank line" do
+    metadata = "明細種別,カード\r\n対象期間,2026年12月\r\n注記,\"CSV形式外の前置き\r\n\r\n"
+    table = "利用日,利用店名・商品名,利用金額\r\n2026-12-25,\"本,文具\r\nその他\",1200\r\n"
+    transform = Fixtures.Card.rakuten_normalize()
+
+    assert Csvtl.transform(metadata <> table, transform, header_line: 5) ==
+             Csvtl.transform(table, transform)
+  end
+
+  test "header_line counts physical lines inside quoted metadata" do
+    metadata = "注記,\"前半\n後半\"\n"
+    table = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
+    transform = Fixtures.Card.rakuten_normalize()
+
+    assert Csvtl.transform(metadata <> table, transform, header_line: 3) ==
+             Csvtl.transform(table, transform)
+  end
+
+  test "rejects an invalid or missing header line" do
+    input = "利用日,利用店名・商品名,利用金額\n2026-12-25,ローソン,1200\n"
+    transform = Fixtures.Card.rakuten_normalize()
+
+    assert_raise ArgumentError, ~r/header_line must be a positive integer/, fn ->
+      Csvtl.transform(input, transform, header_line: 0)
+    end
+
+    assert_raise ArgumentError, ~r/no CSV header at header_line 3/, fn ->
+      Csvtl.transform(input, transform, header_line: 3)
+    end
+  end
+
+  test "reports missing input columns even when the specified header has no data rows" do
+    input = "対象期間,2026年12月\n利用日,利用店名・商品名\n"
+
+    assert_raise ArgumentError, ~r/header_line 2.*利用金額/, fn ->
+      Csvtl.transform(input, Fixtures.Card.rakuten_normalize(), header_line: 2)
+    end
+  end
+
   defmodule Summary do
     import Csvtl
 
