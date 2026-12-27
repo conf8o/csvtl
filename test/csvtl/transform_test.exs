@@ -1,4 +1,4 @@
-defmodule Csvtl.RunTest do
+defmodule Csvtl.TransformTest do
   use ExUnit.Case, async: true
 
   test "column returns a reusable accessor for a typed row" do
@@ -14,7 +14,7 @@ defmodule Csvtl.RunTest do
     -50,2026-12-26,"本,文具"
     """
 
-    output = Csvtl.run(input, Fixtures.Card.rakuten_normalize())
+    output = Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["利用日", "店名", "ジャンル", "金額", "取引区分", "摘要"],
@@ -26,16 +26,16 @@ defmodule Csvtl.RunTest do
   defmodule Summary do
     import Csvtl
 
-    header source do
+    csv source do
       integer "金額"
     end
 
-    header result do
+    csv result do
       text "取引区分"
       integer "金額"
     end
 
-    transform summarize do
+    transformation summarize do
       from source
       to result
 
@@ -51,8 +51,8 @@ defmodule Csvtl.RunTest do
     end
   end
 
-  test "each rule sees the original row and the header determines output order" do
-    output = Csvtl.run("金額\n-50\n0\n20\n", Summary.summarize())
+  test "each rule sees the original row and the output CSV definition determines output order" do
+    output = Csvtl.transform("金額\n-50\n0\n20\n", Summary.summarize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["取引区分", "金額"],

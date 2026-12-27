@@ -2,14 +2,14 @@ defmodule Csvtl.DSLTest do
   use ExUnit.Case, async: true
   alias Fixtures.Card
 
-  test "headers retain types and declaration order and can be referenced by name" do
+  test "CSV definitions retain types and declaration order and can be referenced by name" do
     assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]
-    transform = Card.rakuten_normalize()
-    assert transform.from == Card.rakuten()
-    assert transform.to == Card.transaction()
+    transformation = Card.rakuten_normalize()
+    assert transformation.from == Card.rakuten()
+    assert transformation.to == Card.transaction()
   end
 
-  test "the documented transform copies, trims, classifies and combines typed values" do
+  test "the documented transformation copies, trims, classifies and combines typed values" do
     row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => " ローソン ", "利用金額" => 1200}
 
     assert Csvtl.transform_row(row, Card.rakuten_normalize()) == %{

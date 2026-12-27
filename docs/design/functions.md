@@ -10,7 +10,7 @@ def column(name) do
 end
 ```
 
-[resolve](transform.md#resolve) の第2引数に渡すと、入力行ごとに値を取得する。
+[resolve](transformation.md#resolve) の第2引数に渡すと、入力行ごとに値を取得する。
 
 ```elixir
 resolve "金額", column("利用金額")
