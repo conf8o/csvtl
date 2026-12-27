@@ -1,13 +1,13 @@
 defmodule Fixtures.Card do
   import Csvtl
 
-  header rakuten do
+  csv rakuten do
     date "利用日"
     text "利用店名・商品名"
     integer "利用金額"
   end
 
-  header transaction do
+  csv transaction do
     date "利用日"
     text "店名"
     text "ジャンル"
@@ -16,7 +16,7 @@ defmodule Fixtures.Card do
     text "摘要"
   end
 
-  transform rakuten_normalize do
+  transformation rakuten_normalize do
     from rakuten
     to transaction
 

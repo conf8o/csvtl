@@ -1,10 +1,10 @@
-# transform — 変換定義
+# transformation — 変換定義
 
-`transform` は入力行ごとに出力行を作る変換に名前を付ける。
-`from` に変換元、`to` に変換先の[ヘッダー](header.md)を指定する。
+`transformation` は入力行ごとに出力行を作る変換に名前を付ける。
+`from` に変換元、`to` に変換先の[CSV 定義](csv.md)を指定する。
 
 ```elixir
-transform rakuten_normalize do
+transformation rakuten_normalize do
   from rakuten
   to transaction
 
