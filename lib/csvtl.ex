@@ -68,9 +68,34 @@ defmodule Csvtl do
   @doc """
   ヘッダー付きのCSV文字列を変換し、出力側の列の宣言順でCSV文字列を返します。
   日付にはISO 8601形式（YYYY-MM-DD）を使います。
+
+  `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
+  空行や前置きの引用符内の改行も数えます。省略時は1行目です。指定行からCSVとして解析します。
+
+  例えば、先頭4行に前置きがあるファイルは次のように変換できます。
+
+      Csvtl.transform(csv, Card.normalize(), header_line: 5)
   """
-  def transform(csv, transformation) do
-    [labels | rows] = CSV.parse_string(csv, skip_headers: false)
+  def transform(csv, transformation, opts \\ []) do
+    [header_line: header_line] = Keyword.validate!(opts, header_line: 1)
+
+    unless is_integer(header_line) and header_line > 0 do
+      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
+    end
+
+    [labels | rows] =
+      case csv |> csv_from_line(header_line) |> CSV.parse_string(skip_headers: false) do
+        [] -> raise ArgumentError, "no CSV header at header_line #{header_line}"
+        records -> records
+      end
+
+    missing = for {label, _type} <- transformation.from, label not in labels, do: label
+
+    if missing != [] do
+      raise ArgumentError,
+            "CSV header at header_line #{header_line} is missing input columns: #{inspect(missing)}"
+    end
+
     output_labels = Enum.map(transformation.to, &elem(&1, 0))
 
     output_rows =
@@ -90,5 +115,11 @@ defmodule Csvtl do
       end)
 
     [output_labels | output_rows] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()
+  end
+
+  defp csv_from_line(csv, line) do
+    csv
+    |> String.split("\n", parts: line)
+    |> Enum.at(line - 1, "")
   end
 end
