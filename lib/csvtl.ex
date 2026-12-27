@@ -11,8 +11,10 @@ defmodule Csvtl do
   alias Csvtl.Types
   alias NimbleCSV.RFC4180, as: CSV
 
-  @doc "CSVの列名と型を順番に定義します。"
-  defmacro csv({name, _, context}, do: body) when is_atom(context) do
+  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は `:header_line` で指定できます。"
+  defmacro csv({name, _, context}, opts \\ [], do: body) when is_atom(context) do
+    header_line = header_line!(opts, 1)
+
     columns =
       Enum.map(statements(body), fn
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
@@ -24,6 +26,7 @@ defmodule Csvtl do
 
     quote do
       def unquote(name)(), do: unquote(columns)
+      def unquote(name)(:header_line), do: unquote(header_line)
     end
   end
 
@@ -34,7 +37,12 @@ defmodule Csvtl do
 
     quote do
       def unquote(name)() do
-        %{from: unquote(source)(), to: unquote(target)(), resolvers: unquote(resolvers)}
+        %{
+          header_line: unquote(source)(:header_line),
+          from: unquote(source)(),
+          to: unquote(target)(),
+          resolvers: unquote(resolvers)
+        }
       end
     end
   end
@@ -70,18 +78,14 @@ defmodule Csvtl do
   日付にはISO 8601形式（YYYY-MM-DD）を使います。
 
   `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
-  空行や前置きの引用符内の改行も数えます。省略時は1行目です。指定行からCSVとして解析します。
+  空行や前置きの引用符内の改行も数えます。省略時は入力CSVの定義に従い、既定値は1行目です。指定行からCSVとして解析します。
 
   例えば、先頭4行に前置きがあるファイルは次のように変換できます。
 
       Csvtl.transform(csv, Card.normalize(), header_line: 5)
   """
   def transform(csv, transformation, opts \\ []) do
-    [header_line: header_line] = Keyword.validate!(opts, header_line: 1)
-
-    unless is_integer(header_line) and header_line > 0 do
-      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
-    end
+    header_line = header_line!(opts, Map.get(transformation, :header_line, 1))
 
     [labels | rows] =
       case csv |> csv_from_line(header_line) |> CSV.parse_string(skip_headers: false) do
@@ -115,6 +119,16 @@ defmodule Csvtl do
       end)
 
     [output_labels | output_rows] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()
+  end
+
+  defp header_line!(opts, default) do
+    [header_line: header_line] = Keyword.validate!(opts, header_line: default)
+
+    unless is_integer(header_line) and header_line > 0 do
+      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
+    end
+
+    header_line
   end
 
   defp csv_from_line(csv, line) do

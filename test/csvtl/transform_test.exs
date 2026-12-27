@@ -65,6 +65,16 @@ defmodule Csvtl.TransformTest do
   defmodule Summary do
     import Csvtl
 
+    csv statement, header_line: 5 do
+      integer "金額"
+    end
+
+    transformation normalize do
+      from statement
+      to statement
+      resolve "金額", column("金額")
+    end
+
     csv source do
       integer "金額"
     end
@@ -88,6 +98,12 @@ defmodule Csvtl.TransformTest do
         _ -> "支払い"
       end
     end
+  end
+
+  test "CSV header_line applies only to input and can be overridden per file" do
+    table = "金額\r\n1200\r\n"
+    assert Csvtl.transform("カード\n期間\n注記\n\n" <> table, Summary.normalize()) == table
+    assert Csvtl.transform(table, Summary.normalize(), header_line: 1) == table
   end
 
   test "each rule sees the original row and the output CSV definition determines output order" do

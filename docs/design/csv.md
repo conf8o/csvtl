@@ -25,11 +25,16 @@ CSV の構造は変換処理から独立して定義する。同じ CSV 定義�
 
 ## 入力ファイル内のヘッダー位置
 
-`Csvtl.transform/3` の `header_line` で、入力の列名がある行を指定できる。行番号は1から始まり、空行も数える。省略時は1行目になる。例えば、先頭4行にメタ情報や空行がある明細は、アプリ側から次のように変換できる。`Card.normalize/0` はアプリ側で宣言した [変換](transformation.md) を参照する。
+入力形式ごとに、列名がある行を `csv` の `header_line` で指定できる。行番号は1から始まり、空行も数える。省略時は1行目になる。
 
 ```elixir
-csv = File.read!("明細.csv")
-normalized = Csvtl.transform(csv, Card.normalize(), header_line: 5)
+csv saison, header_line: 5 do
+  text "利用日"
+  text "ご利用店名及び商品名"
+  integer "利用金額"
+end
 ```
+
+[変換定義](transformation.md) で `from saison` を指定すると、`Csvtl.transform(csv, Card.normalize())` は5行目から読み始める。ファイルごとに位置が異なる場合は `Csvtl.transform(csv, Card.normalize(), header_line: 3)` のように上書きできる。出力側のヘッダーは常に1行目に書き出す。
 
 指定行から末尾までを CSV として解析する。前置きでは引用符内の改行も数えるため、注記1件が2行にまたがり、その直後に列名がある場合は `header_line: 3` を指定する。行番号が範囲外の場合や、指定行に入力定義で必要な列名がない場合は `ArgumentError` が発生する。
