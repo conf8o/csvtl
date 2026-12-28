@@ -11,15 +11,18 @@ defmodule Csvtl do
   alias Csvtl.Types
   alias NimbleCSV.RFC4180, as: CSV
 
-  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は `options` 内の `header_line` で指定できます。"
+  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は先頭の `options` 内で `header_line` を使って指定できます。"
   defmacro csv({name, _, context}, do: body) when is_atom(context) do
     {blocks, declarations} =
-      Enum.split_with(statements(body), &match?({:options, _, [[do: _]]}, &1))
+      Enum.split_while(statements(body), &match?({:options, _, [[do: _]]}, &1))
 
     header_line = header_line!(csv_options(blocks), 1)
 
     columns =
       Enum.map(declarations, fn
+        {:options, _, [[do: _]]} ->
+          raise ArgumentError, "options block must precede all CSV columns"
+
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
           {label, type}
 

@@ -6,19 +6,37 @@ defmodule Csvtl.DSLTest do
     import Csvtl
 
     csv ordered do
-      text "店名"
-
       options do
         header_line 3
       end
 
+      text "店名"
       integer "金額"
     end
   end
 
-  test "options preserve column order regardless of block position" do
+  test "leading options preserve column order" do
     assert Example.ordered() == [{"店名", :text}, {"金額", :integer}]
     assert Example.ordered(:header_line) == 3
+  end
+
+  test "rejects options after a column declaration" do
+    require Csvtl
+
+    declaration =
+      quote do
+        Csvtl.csv invalid do
+          text "店名"
+
+          options do
+            header_line 3
+          end
+        end
+      end
+
+    assert_raise ArgumentError, ~r/options block must precede/, fn ->
+      Macro.expand_once(declaration, __ENV__)
+    end
   end
 
   test "CSV definitions retain types and declaration order and can be referenced by name" do
