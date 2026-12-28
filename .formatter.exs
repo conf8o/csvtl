@@ -1,5 +1,7 @@
-# Used by "mix format"
+locals = [header_line: 1, date: 1, text: 1, integer: 1, from: 1, to: 1, resolve: 2]
+
 [
-  locals_without_parens: [date: 1, text: 1, integer: 1, from: 1, to: 1, resolve: 2],
+  locals_without_parens: locals,
+  export: [locals_without_parens: locals],
   inputs: ["{mix,.formatter}.exs", "{config,lib,test}/**/*.{ex,exs}"]
 ]

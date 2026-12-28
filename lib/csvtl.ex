@@ -11,10 +11,18 @@ defmodule Csvtl do
   alias Csvtl.Types
   alias NimbleCSV.RFC4180, as: CSV
 
-  @doc "CSVの列名と型を順番に定義します。"
+  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は先頭の `options` 内で `header_line` を使って指定できます。"
   defmacro csv({name, _, context}, do: body) when is_atom(context) do
+    {blocks, declarations} =
+      Enum.split_while(statements(body), &match?({:options, _, [[do: _]]}, &1))
+
+    header_line = header_line!(csv_options(blocks), 1)
+
     columns =
-      Enum.map(statements(body), fn
+      Enum.map(declarations, fn
+        {:options, _, [[do: _]]} ->
+          raise ArgumentError, "options block must precede all CSV columns"
+
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
           {label, type}
 
@@ -24,6 +32,7 @@ defmodule Csvtl do
 
     quote do
       def unquote(name)(), do: unquote(columns)
+      def unquote(name)(:header_line), do: unquote(header_line)
     end
   end
 
@@ -34,10 +43,26 @@ defmodule Csvtl do
 
     quote do
       def unquote(name)() do
-        %{from: unquote(source)(), to: unquote(target)(), resolvers: unquote(resolvers)}
+        %{
+          header_line: unquote(source)(:header_line),
+          from: unquote(source)(),
+          to: unquote(target)(),
+          resolvers: unquote(resolvers)
+        }
       end
     end
   end
+
+  defp csv_options([]), do: []
+
+  defp csv_options([{:options, _, [[do: body]]}]) do
+    Enum.map(statements(body), fn
+      {key, _, [value]} when is_atom(key) -> {key, value}
+      other -> raise ArgumentError, "invalid CSV option: #{Macro.to_string(other)}"
+    end)
+  end
+
+  defp csv_options(_), do: raise(ArgumentError, "only one options block is allowed per CSV")
 
   defp statements({:__block__, _, items}), do: items
   defp statements(item), do: [item]
@@ -70,18 +95,14 @@ defmodule Csvtl do
   日付にはISO 8601形式（YYYY-MM-DD）を使います。
 
   `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
-  空行や前置きの引用符内の改行も数えます。省略時は1行目です。指定行からCSVとして解析します。
+  空行や前置きの引用符内の改行も数えます。省略時は入力CSVの定義に従い、既定値は1行目です。指定行からCSVとして解析します。
 
   例えば、先頭4行に前置きがあるファイルは次のように変換できます。
 
       Csvtl.transform(csv, Card.normalize(), header_line: 5)
   """
   def transform(csv, transformation, opts \\ []) do
-    [header_line: header_line] = Keyword.validate!(opts, header_line: 1)
-
-    unless is_integer(header_line) and header_line > 0 do
-      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
-    end
+    header_line = header_line!(opts, Map.get(transformation, :header_line, 1))
 
     [labels | rows] =
       case csv |> csv_from_line(header_line) |> CSV.parse_string(skip_headers: false) do
@@ -115,6 +136,16 @@ defmodule Csvtl do
       end)
 
     [output_labels | output_rows] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()
+  end
+
+  defp header_line!(opts, default) do
+    [header_line: header_line] = Keyword.validate!(opts, header_line: default)
+
+    unless is_integer(header_line) and header_line > 0 do
+      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
+    end
+
+    header_line
   end
 
   defp csv_from_line(csv, line) do
