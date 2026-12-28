@@ -11,12 +11,15 @@ defmodule Csvtl do
   alias Csvtl.Types
   alias NimbleCSV.RFC4180, as: CSV
 
-  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は `:header_line` で指定できます。"
-  defmacro csv({name, _, context}, opts \\ [], do: body) when is_atom(context) do
-    header_line = header_line!(opts, 1)
+  @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は `options` 内の `header_line` で指定できます。"
+  defmacro csv({name, _, context}, do: body) when is_atom(context) do
+    {blocks, declarations} =
+      Enum.split_with(statements(body), &match?({:options, _, [[do: _]]}, &1))
+
+    header_line = header_line!(csv_options(blocks), 1)
 
     columns =
-      Enum.map(statements(body), fn
+      Enum.map(declarations, fn
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
           {label, type}
 
@@ -46,6 +49,17 @@ defmodule Csvtl do
       end
     end
   end
+
+  defp csv_options([]), do: []
+
+  defp csv_options([{:options, _, [[do: body]]}]) do
+    Enum.map(statements(body), fn
+      {key, _, [value]} when is_atom(key) -> {key, value}
+      other -> raise ArgumentError, "invalid CSV option: #{Macro.to_string(other)}"
+    end)
+  end
+
+  defp csv_options(_), do: raise(ArgumentError, "only one options block is allowed per CSV")
 
   defp statements({:__block__, _, items}), do: items
   defp statements(item), do: [item]

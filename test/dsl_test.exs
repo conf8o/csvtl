@@ -2,6 +2,25 @@ defmodule Csvtl.DSLTest do
   use ExUnit.Case, async: true
   alias Fixtures.Card
 
+  defmodule Example do
+    import Csvtl
+
+    csv ordered do
+      text "店名"
+
+      options do
+        header_line(3)
+      end
+
+      integer "金額"
+    end
+  end
+
+  test "options preserve column order regardless of block position" do
+    assert Example.ordered() == [{"店名", :text}, {"金額", :integer}]
+    assert Example.ordered(:header_line) == 3
+  end
+
   test "CSV definitions retain types and declaration order and can be referenced by name" do
     assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]
     transformation = Card.rakuten_normalize()

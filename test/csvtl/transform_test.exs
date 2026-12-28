@@ -65,7 +65,11 @@ defmodule Csvtl.TransformTest do
   defmodule Summary do
     import Csvtl
 
-    csv statement, header_line: 5 do
+    csv statement do
+      options do
+        header_line(5)
+      end
+
       integer "金額"
     end
 

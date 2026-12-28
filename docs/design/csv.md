@@ -25,10 +25,14 @@ CSV の構造は変換処理から独立して定義する。同じ CSV 定義�
 
 ## 入力ファイル内のヘッダー位置
 
-入力形式ごとに、列名がある行を `csv` の `header_line` で指定できる。行番号は1から始まり、空行も数える。省略時は1行目になる。
+入力形式ごとに、列名がある行を `options` ブロック内の `header_line` で指定できる。行番号は1から始まり、空行も数える。`options` を省略すると1行目になる。ブロックは各 CSV に1つまで書ける。置く位置は自由で、カラムの宣言順を保つ。
 
 ```elixir
-csv saison, header_line: 5 do
+csv saison do
+  options do
+    header_line 5
+  end
+
   text "利用日"
   text "ご利用店名及び商品名"
   integer "利用金額"
