@@ -9,7 +9,7 @@ defmodule Csvtl.DSLTest do
       text "店名"
 
       options do
-        header_line(3)
+        header_line 3
       end
 
       integer "金額"

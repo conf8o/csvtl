@@ -67,7 +67,7 @@ defmodule Csvtl.TransformTest do
 
     csv statement do
       options do
-        header_line(5)
+        header_line 5
       end
 
       integer "金額"
