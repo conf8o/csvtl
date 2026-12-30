@@ -2,7 +2,7 @@ locals = [
   header_line: 1,
   date: 1,
   date: 2,
-  output: 1,
+  outcome: 1,
   text: 1,
   integer: 1,
   from: 1,

@@ -89,7 +89,7 @@ defmodule Csvtl do
   def column(name), do: fn row -> Map.fetch!(row, name) end
 
   @doc "出力値を明示します。通常の値を成功結果に包み、既存の Result はそのまま返します。"
-  def output(value), do: wrap(value)
+  def outcome(value), do: wrap(value)
 
   defp wrap({:ok, _} = result), do: result
   defp wrap({:error, _} = result), do: result

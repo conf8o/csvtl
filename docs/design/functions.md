@@ -26,18 +26,18 @@ resolve "店名", column("利用店名・商品名") do
 end
 ```
 
-## output/1
+## outcome/1
 
-加工ブロックでは、選ばれた節の最後の式が出力値を決める。出力値を明示したい箇所には `output` を付けられる。式の数に関係なく省略でき、同じブロックの中でも自由に選べる。
+加工ブロックでは、選ばれた節の最後の式が出力値を決める。出力値を明示したい箇所には `outcome` を付けられる。式の数に関係なく省略でき、同じブロックの中でも自由に選べる。
 
 ```elixir
 resolve "分類", column("店名") do
   "書店" -> "本"
-  "スーパー" -> output "食料品"
+  "スーパー" -> outcome "食料品"
   shop ->
     name = String.trim(shop)
     String.upcase(name)
 end
 ```
 
-`output` は通常の値を `{:ok, value}` に包む関数。既存の `{:ok, value}` と `{:error, reason}` はそのまま返す。呼び出した後に式が続く場合は、その式も実行される。
+`outcome` は通常の値を `{:ok, value}` に包む関数。既存の `{:ok, value}` と `{:error, reason}` はそのまま返す。呼び出した後に式が続く場合は、その式も実行される。

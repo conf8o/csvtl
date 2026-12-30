@@ -19,7 +19,7 @@ defmodule Csvtl.DateFormatTest do
 
     resolve "摘要" do
       %{"店名" => ""} -> {:error, :empty_shop}
-      row -> output String.trim(row["店名"])
+      row -> outcome String.trim(row["店名"])
     end
   end
 
@@ -30,10 +30,10 @@ defmodule Csvtl.DateFormatTest do
 
     resolve "摘要", column("店名") do
       "" ->
-        output {:error, :empty_shop}
+        outcome {:error, :empty_shop}
 
       "書店" ->
-        output {:ok, "本"}
+        outcome {:ok, "本"}
 
       shop ->
         name = String.trim(shop)
@@ -82,10 +82,10 @@ defmodule Csvtl.DateFormatTest do
     assert_raise ArgumentError, ~r/date format/, fn -> Macro.expand_once(declaration, __ENV__) end
   end
 
-  test "output preserves existing results" do
-    assert output(10) == {:ok, 10}
-    assert output({:ok, 10}) == {:ok, 10}
-    assert output({:error, :empty_shop}) == {:error, :empty_shop}
+  test "outcome preserves existing results" do
+    assert outcome(10) == {:ok, 10}
+    assert outcome({:ok, 10}) == {:ok, 10}
+    assert outcome({:error, :empty_shop}) == {:error, :empty_shop}
   end
 
   test "failed results identify the output column" do
