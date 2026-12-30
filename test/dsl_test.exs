@@ -5,6 +5,18 @@ defmodule Csvtl.DSLTest do
   defmodule Example do
     import Csvtl
 
+    csv explicit do
+      options do
+        header_line 1
+      end
+
+      date "利用日", format: "yyyy/mm/dd"
+    end
+
+    csv implicit do
+      date "利用日"
+    end
+
     csv ordered do
       options do
         header_line 3
@@ -13,6 +25,20 @@ defmodule Csvtl.DSLTest do
       text "店名"
       integer "金額"
     end
+  end
+
+  test "既定値の明示と省略を区別し、読み取り結果は一致する" do
+    assert Example.explicit().options == [header_line: 1]
+    assert Example.implicit().options == []
+    assert [%{rules: [format: "yyyy/mm/dd"]}] = Example.explicit().columns
+    assert [%{rules: []}] = Example.implicit().columns
+    csv = "利用日\n2026/01/02"
+
+    assert {:ok, implicit} = Csvtl.parse(csv, Example.implicit())
+    assert {:ok, explicit} = Csvtl.parse(csv, Example.explicit())
+    assert implicit.rows == [{:ok, %{"利用日" => ~D[2026-01-02]}}]
+    assert implicit.rows == explicit.rows
+    assert Csvtl.unparse(implicit) == Csvtl.unparse(explicit)
   end
 
   test "leading options preserve column order" do
@@ -47,10 +73,14 @@ defmodule Csvtl.DSLTest do
   end
 
   test "CSV definitions retain types and declaration order and can be referenced by name" do
-    assert Card.rakuten().options == [header_line: 1]
-
-    assert [%{name: "利用日", type: :date, rules: [format: "yyyy/mm/dd"]} | _] =
-             Card.rakuten().columns
+    assert Card.rakuten() == %{
+             options: [],
+             columns: [
+               %{name: "利用日", type: :date, rules: []},
+               %{name: "利用店名・商品名", type: :text, rules: []},
+               %{name: "利用金額", type: :integer, rules: []}
+             ]
+           }
 
     transformation = Card.rakuten_normalize()
     assert transformation.from == Card.rakuten()

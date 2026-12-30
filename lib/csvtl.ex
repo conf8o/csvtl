@@ -16,8 +16,8 @@ defmodule Csvtl do
     {blocks, declarations} =
       Enum.split_while(statements(body), &match?({:options, _, [[do: _]]}, &1))
 
-    options = Keyword.validate!(csv_options(blocks), header_line: 1)
-    line = options[:header_line]
+    options = Keyword.validate!(csv_options(blocks), [:header_line])
+    line = Keyword.get(options, :header_line, 1)
 
     unless is_integer(line) and line > 0 do
       raise ArgumentError, "header_line must be a positive integer, got: #{inspect(line)}"
@@ -28,11 +28,12 @@ defmodule Csvtl do
         {:options, _, [[do: _]]} ->
           raise ArgumentError, "options block must precede all CSV columns"
 
-        {:date, _, [label, [format: format]]} when is_binary(label) ->
-          Types.date_column!(label, format)
-
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
-          Types.column(label, type)
+          Types.definition!(label, type, [])
+
+        {type, _, [label, rules]}
+        when type in [:integer, :date] and is_binary(label) and is_list(rules) ->
+          Types.definition!(label, type, rules)
 
         other ->
           raise ArgumentError, "invalid CSV column: #{Macro.to_string(other)}"
@@ -102,51 +103,7 @@ defmodule Csvtl do
   CSV定義に従い、表を読めたら `{:ok, data}`、読めない場合は `{:error, reason}` を返します。
   `data.rows` には入力順に `{:ok, row}` または `{:error, errors}` が入ります。
   """
-  def parse(text, %{options: options, columns: columns} = definition) do
-    line = options[:header_line]
-    table = text |> String.split("\n", parts: line) |> Enum.at(line - 1, "")
-
-    case CSV.parse_string(table, skip_headers: false) do
-      [] ->
-        {:error, {:missing_header, line}}
-
-      [labels | records] ->
-        with :ok <- check_header(labels, columns) do
-          rows = Enum.map(records, &parse_row(&1, labels, columns))
-          {:ok, Map.put(definition, :rows, rows)}
-        end
-    end
-  rescue
-    NimbleCSV.ParseError -> {:error, :invalid_csv}
-  end
-
-  defp check_header(labels, columns) do
-    counts = Enum.frequencies(labels)
-    missing = for %{name: name} <- columns, not Map.has_key?(counts, name), do: name
-    duplicates = for %{name: name} <- columns, Map.get(counts, name, 0) > 1, do: name
-
-    cond do
-      missing != [] -> {:error, {:missing_columns, missing}}
-      duplicates != [] -> {:error, {:duplicate_columns, duplicates}}
-      true -> :ok
-    end
-  end
-
-  defp parse_row(fields, labels, _) when length(fields) != length(labels),
-    do: {:error, :wrong_column_count}
-
-  defp parse_row(fields, labels, columns) do
-    values = Map.new(Enum.zip(labels, fields))
-
-    collect_row(columns, fn column ->
-      raw = Map.fetch!(values, column.name)
-
-      case Types.parse(column, raw) do
-        {:ok, _} = success -> success
-        {:error, reason} -> {:error, %{reason: reason, raw: raw}}
-      end
-    end)
-  end
+  defdelegate parse(text, definition), to: Csvtl.Parser
 
   @doc """
   CSVデータまたは文字列を変換し、同じ形式で `{:ok, value}` を返します。
@@ -178,7 +135,7 @@ defmodule Csvtl do
             resolve = Map.fetch!(resolvers, column.name)
 
             with {:ok, value} <- wrap(resolve.(row)) do
-              Types.validate(column.type, value)
+              Types.validate(column, value)
             end
           end)
 
@@ -192,24 +149,13 @@ defmodule Csvtl do
         error
 
       {:ok, row} ->
-        collect_row(columns, fn column ->
+        Csvtl.Row.collect(columns, fn column ->
           case evaluate.(row, column) do
             {:ok, _} = success -> success
             {:error, reason} -> {:error, %{reason: reason}}
           end
         end)
     end)
-  end
-
-  defp collect_row(columns, evaluate) do
-    results = Enum.map(columns, &{&1.name, evaluate.(&1)})
-    errors = for {name, {:error, error}} <- results, into: %{}, do: {name, error}
-
-    if map_size(errors) == 0 do
-      {:ok, for({name, {:ok, value}} <- results, into: %{}, do: {name, value})}
-    else
-      {:error, errors}
-    end
   end
 
   @doc """

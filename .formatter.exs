@@ -5,6 +5,7 @@ locals = [
   outcome: 1,
   text: 1,
   integer: 1,
+  integer: 2,
   from: 1,
   to: 1,
   resolve: 2
