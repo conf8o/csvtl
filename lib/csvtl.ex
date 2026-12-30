@@ -107,7 +107,7 @@ defmodule Csvtl do
 
   @doc """
   ヘッダー付きのCSV文字列を変換し、出力側の列の宣言順でCSV文字列を返します。
-  日付は既定で yyyy-mm-dd を使います。各 date 列の format: で yyyy/mm/dd も指定できます。
+  日付は既定で yyyy/mm/dd を使います。各 date 列の format: で yyyy-mm-dd も指定できます。
 
   `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
   空行や前置きの引用符内の改行も数えます。省略時は入力CSVの定義に従い、既定値は1行目です。指定行からCSVとして解析します。

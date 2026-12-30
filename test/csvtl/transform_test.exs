@@ -10,22 +10,30 @@ defmodule Csvtl.TransformTest do
   test "transforms CSV by column name and emits the declared output order" do
     input = """
     利用金額,利用日,利用店名・商品名
-    1200,2026-12-25, ローソン\s
-    -50,2026-12-26,"本,文具"
+    1200,2026/12/25, ローソン\s
+    -50,2026/12/26,"本,文具"
     """
 
     output = Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["利用日", "店名", "ジャンル", "金額", "取引区分", "摘要"],
-             ["2026-12-25", "ローソン", "コンビニ", "1200", "支払い", "ローソン（1200円）"],
-             ["2026-12-26", "本,文具", "雑費", "-50", "返金", "本,文具（-50円）"]
+             ["2026/12/25", "ローソン", "コンビニ", "1200", "支払い", "ローソン（1200円）"],
+             ["2026/12/26", "本,文具", "雑費", "-50", "返金", "本,文具（-50円）"]
            ]
+  end
+
+  test "default date columns reject hyphenated input" do
+    input = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
+
+    assert_raise ArgumentError, ~r{yyyy/mm/dd}, fn ->
+      Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
+    end
   end
 
   test "starts parsing at the specified line after metadata and a blank line" do
     metadata = "明細種別,カード\r\n対象期間,2026年12月\r\n注記,\"CSV形式外の前置き\r\n\r\n"
-    table = "利用日,利用店名・商品名,利用金額\r\n2026-12-25,\"本,文具\r\nその他\",1200\r\n"
+    table = "利用日,利用店名・商品名,利用金額\r\n2026/12/25,\"本,文具\r\nその他\",1200\r\n"
     transform = Fixtures.Card.rakuten_normalize()
 
     assert Csvtl.transform(metadata <> table, transform, header_line: 5) ==
@@ -34,7 +42,7 @@ defmodule Csvtl.TransformTest do
 
   test "header_line counts physical lines inside quoted metadata" do
     metadata = "注記,\"前半\n後半\"\n"
-    table = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
+    table = "利用日,利用店名・商品名,利用金額\n2026/12/25,書店,1200\n"
     transform = Fixtures.Card.rakuten_normalize()
 
     assert Csvtl.transform(metadata <> table, transform, header_line: 3) ==
@@ -42,7 +50,7 @@ defmodule Csvtl.TransformTest do
   end
 
   test "rejects an invalid or missing header line" do
-    input = "利用日,利用店名・商品名,利用金額\n2026-12-25,ローソン,1200\n"
+    input = "利用日,利用店名・商品名,利用金額\n2026/12/25,ローソン,1200\n"
     transform = Fixtures.Card.rakuten_normalize()
 
     assert_raise ArgumentError, ~r/header_line must be a positive integer/, fn ->

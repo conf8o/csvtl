@@ -6,7 +6,7 @@ defmodule Csvtl.TypesTest do
     for {type, raw, value} <- [
           {:text, "001", "001"},
           {:integer, "-50", -50},
-          {:date, "2026-12-25", ~D[2026-12-25]}
+          {:date, "2026/12/25", ~D[2026-12-25]}
         ] do
       assert Types.parse(type, raw) === value
       assert Types.format(type, value) == raw

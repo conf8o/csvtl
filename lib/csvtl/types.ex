@@ -1,6 +1,7 @@
 defmodule Csvtl.Types do
   @moduledoc false
 
+  @default_date_format "yyyy/mm/dd"
   @separators %{"yyyy-mm-dd" => ?-, "yyyy/mm/dd" => ?/}
 
   def date_type!(format) when is_map_key(@separators, format), do: {:date, format}
@@ -12,7 +13,7 @@ defmodule Csvtl.Types do
 
   def parse(:text, value), do: value
   def parse(:integer, value), do: String.to_integer(value)
-  def parse(:date, value), do: parse({:date, "yyyy-mm-dd"}, value)
+  def parse(:date, value), do: parse({:date, @default_date_format}, value)
 
   def parse({:date, format}, value) do
     separator = Map.fetch!(@separators, format)
@@ -28,7 +29,7 @@ defmodule Csvtl.Types do
 
   def format(:text, value) when is_binary(value), do: value
   def format(:integer, value), do: Integer.to_string(value)
-  def format(:date, value), do: format({:date, "yyyy-mm-dd"}, value)
+  def format(:date, value), do: format({:date, @default_date_format}, value)
 
   def format({:date, format}, %Date{calendar: Calendar.ISO, year: year} = date)
       when year in 0..9999 do

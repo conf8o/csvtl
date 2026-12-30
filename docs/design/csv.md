@@ -44,7 +44,7 @@ transformation normalize do
 end
 ```
 
-書式を省略すると `yyyy-mm-dd` になる。入力の検証とエラーについては [日付型](types.md#日付型) を参照。
+書式を省略すると、入力・出力ともに `yyyy/mm/dd` になる。従来のハイフン区切りを使う列には `format: "yyyy-mm-dd"` を指定する。入力の検証とエラーについては [日付型](types.md#日付型) を参照。
 
 ## 入力ファイル内のヘッダー位置
 
