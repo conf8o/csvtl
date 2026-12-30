@@ -5,6 +5,18 @@ defmodule Csvtl.DSLTest do
   defmodule Example do
     import Csvtl
 
+    csv explicit do
+      options do
+        header_line 1
+      end
+
+      date "利用日", format: "yyyy/mm/dd"
+    end
+
+    csv implicit do
+      date "利用日"
+    end
+
     csv ordered do
       options do
         header_line 3
@@ -15,8 +27,29 @@ defmodule Csvtl.DSLTest do
     end
   end
 
+  test "既定値の明示と省略を区別し、読み取り結果は一致する" do
+    assert Example.explicit().options == [header_line: 1]
+    assert Example.implicit().options == []
+    assert [%{rules: [format: "yyyy/mm/dd"]}] = Example.explicit().columns
+    assert [%{rules: []}] = Example.implicit().columns
+    assert Example.implicit(:header_line) == 1
+    csv = "利用日\n2026/01/02"
+
+    assert {:ok, %{rows: [%{result: {:ok, %{"利用日" => ~D[2026-01-02]}}}]}} =
+             Csvtl.parse(csv, Example.implicit())
+
+    assert Csvtl.parse(csv, Example.implicit()) == Csvtl.parse(csv, Example.explicit())
+  end
+
   test "leading options preserve column order" do
-    assert Example.ordered() == [{"店名", :text}, {"金額", :integer}]
+    assert Example.ordered() == %{
+             options: [header_line: 3],
+             columns: [
+               %{name: "店名", type: :text, rules: []},
+               %{name: "金額", type: :integer, rules: []}
+             ]
+           }
+
     assert Example.ordered(:header_line) == 3
   end
 
@@ -40,7 +73,15 @@ defmodule Csvtl.DSLTest do
   end
 
   test "CSV definitions retain types and declaration order and can be referenced by name" do
-    assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]
+    assert Card.rakuten() == %{
+             options: [],
+             columns: [
+               %{name: "利用日", type: :date, rules: []},
+               %{name: "利用店名・商品名", type: :text, rules: []},
+               %{name: "利用金額", type: :integer, rules: []}
+             ]
+           }
+
     transformation = Card.rakuten_normalize()
     assert transformation.from == Card.rakuten()
     assert transformation.to == Card.transaction()
