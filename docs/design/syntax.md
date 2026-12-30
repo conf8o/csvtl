@@ -22,7 +22,7 @@ end
 ## 変換の実行
 
 `Card` モジュールで宣言した `rakuten_normalize` を使う場合、アプリケーションは
-引数なしの関数から変換規則を取得し、入力 CSV 文字列とともに `Csvtl.transform/2` に渡す。
+引数なしの関数から変換規則を取得し、入力 CSV 文字列とともに [Csvtl.transform/2](api.md#transform2) に渡す。
 
 ```elixir
 Csvtl.transform(csv, Card.rakuten_normalize())

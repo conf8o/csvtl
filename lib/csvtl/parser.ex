@@ -3,7 +3,9 @@ defmodule Csvtl.Parser do
   alias NimbleCSV.RFC4180, as: CSV
   alias Csvtl.Types
 
-  def parse(csv, columns, line) do
+  def parse(csv, %{options: options, columns: columns} = definition) do
+    line = Keyword.get(options, :header_line, 1)
+
     data =
       csv
       |> String.split("\n", parts: line)
@@ -13,15 +15,11 @@ defmodule Csvtl.Parser do
     with true <- String.valid?(data),
          [headers | records] <- CSV.parse_string(data, skip_headers: false),
          :ok <- validate_headers(headers, columns) do
-      rows =
-        Enum.map(records, fn raw ->
-          %{raw: raw, result: parse_row(raw, headers, columns)}
-        end)
-
-      {:ok, %{headers: headers, rows: rows}}
+      rows = Enum.map(records, &parse_row(&1, headers, columns))
+      {:ok, Map.put(definition, :rows, rows)}
     else
       false -> {:error, :invalid_encoding}
-      [] -> {:error, :missing_header}
+      [] -> {:error, {:missing_header, line}}
       {:error, _} = error -> error
     end
   rescue
@@ -40,23 +38,19 @@ defmodule Csvtl.Parser do
     end
   end
 
-  defp parse_row(raw, headers, _) when length(raw) != length(headers) do
-    {:error, [%{reason: :column_count, expected: length(headers), actual: length(raw)}]}
-  end
+  defp parse_row(fields, labels, _) when length(fields) != length(labels),
+    do: {:error, :wrong_column_count}
 
-  defp parse_row(raw, headers, columns) do
-    fields = Map.new(Enum.zip(headers, raw))
+  defp parse_row(fields, labels, columns) do
+    values = Map.new(Enum.zip(labels, fields))
 
-    results =
-      Enum.map(columns, fn column ->
-        {column.name, Types.parse(column.type, Map.fetch!(fields, column.name), column.rules)}
-      end)
+    Csvtl.Row.collect(columns, fn column ->
+      raw = Map.fetch!(values, column.name)
 
-    errors = for {name, {:error, reason}} <- results, do: %{column: name, reason: reason}
-
-    case errors do
-      [] -> {:ok, Map.new(results, fn {name, {:ok, value}} -> {name, value} end)}
-      errors -> {:error, errors}
-    end
+      case Types.parse(column, raw) do
+        {:ok, _} = success -> success
+        {:error, reason} -> {:error, %{reason: reason, raw: raw}}
+      end
+    end)
   end
 end

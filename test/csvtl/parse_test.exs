@@ -26,42 +26,41 @@ defmodule Csvtl.ParseTest do
 
     csv = "注記\n評価,日付,備考\n1,2024-02-29,ok\n0,2025-02-29,x\n5,2026-01-02,ok"
 
-    assert {:ok,
-            %{
-              headers: ["評価", "日付", "備考"],
-              rows: [
-                %{result: {:ok, %{"評価" => 1, "日付" => ~D[2024-02-29]}}},
-                %{
-                  raw: ["0", "2025-02-29", "x"],
-                  result:
-                    {:error,
-                     [
-                       %{column: "日付", reason: :invalid_date},
-                       %{column: "評価", reason: :below_min}
-                     ]}
-                },
-                %{result: {:ok, %{"評価" => 5}}}
-              ]
-            }} = Csvtl.parse(csv, copy().from)
+    assert {:ok, data} = Csvtl.parse(csv, copy().from)
+    assert data.options == [header_line: 2]
+    assert data.columns == ratings().columns
 
-    assert_raise ArgumentError, fn -> transform(csv, copy()) end
+    errors = %{
+      "日付" => %{reason: :invalid_date, raw: "2025-02-29"},
+      "評価" => %{reason: :below_min, raw: "0"}
+    }
+
+    assert data.rows == [
+             {:ok, %{"評価" => 1, "日付" => ~D[2024-02-29]}},
+             {:error, errors},
+             {:ok, %{"評価" => 5, "日付" => ~D[2026-01-02]}}
+           ]
+
+    assert transform(csv, copy()) == {:error, {:row_errors, [{2, errors}]}}
   end
 
-  test "ヘッダー位置を上書きでき、列数と値の不正は行ごとに返す" do
-    input = "日付,評価\n2026-01-01\n2026-01-01,6\n2026-01-01,x"
+  test "列数と値の不正は行ごとに返す" do
+    input = "注記\n日付,評価\n2026-01-01\n2026-01-01,6\n2026-01-01,x"
 
     assert {:ok,
             %{
               rows: [
-                %{result: {:error, [%{reason: :column_count}]}},
-                %{result: {:error, [%{reason: :above_max}]}},
-                %{result: {:error, [%{reason: :invalid_integer}]}}
+                {:error, :wrong_column_count},
+                {:error, %{"評価" => %{reason: :above_max, raw: "6"}}},
+                {:error, %{"評価" => %{reason: :invalid_integer, raw: "x"}}}
               ]
-            }} = Csvtl.parse(input, ratings(), header_line: 1)
+            }} = Csvtl.parse(input, ratings())
+
+    refute function_exported?(Csvtl, :parse, 3)
   end
 
   test "ファイル単位の失敗を区別する" do
-    assert {:error, :missing_header} = Csvtl.parse("", ratings())
+    assert {:error, {:missing_header, 2}} = Csvtl.parse("", ratings())
     assert {:error, {:missing_columns, ["評価"]}} = Csvtl.parse("a\n日付", ratings())
     assert {:error, {:duplicate_columns, ["評価"]}} = Csvtl.parse("a\n日付,評価,評価", ratings())
     assert {:error, :invalid_csv} = Csvtl.parse("a\n日付,評価\n\"oops", ratings())
@@ -69,14 +68,19 @@ defmodule Csvtl.ParseTest do
 
   test "出力側でも制約を適用する" do
     rule = %{copy() | resolvers: [{"日付", column("日付")}, {"評価", fn _ -> 6 end}]}
-    assert_raise ArgumentError, ~r/評価/, fn -> transform("a\n日付,評価\n2026-01-02,5", rule) end
+    text = "a\n日付,評価\n2026-01-02,5"
+
+    assert {:error, {:row_errors, [{1, %{"評価" => %{reason: :above_max}}}]}} =
+             transform(text, rule)
+
+    assert {:ok, data} = parse(text, ratings())
+    invalid = %{data | rows: [{:ok, %{"日付" => ~D[2026-01-02], "評価" => 0}}]}
+    assert {:error, {:row_errors, [{1, %{"評価" => %{reason: :below_min}}}]}} = unparse(invalid)
   end
 
   test "BOM 付きのヘッダーだけなら明細は空になる" do
-    assert {:ok, %{headers: ["日付", "評価"], rows: []}} ==
-             Csvtl.parse("\uFEFF日付,評価\r\n", ratings(), header_line: 1)
-
-    assert {:error, :invalid_encoding} = Csvtl.parse(<<255>>, ratings(), header_line: 1)
+    assert {:ok, %{rows: []}} = Csvtl.parse("注記\n\uFEFF日付,評価\r\n", ratings())
+    assert {:error, :invalid_encoding} = Csvtl.parse(<<255>>, adjustments())
   end
 
   test "上下限が逆転する定義を拒否する" do
@@ -100,8 +104,8 @@ defmodule Csvtl.ParseTest do
     assert {:ok,
             %{
               rows: [
-                %{result: {:ok, %{"増減" => -1}}},
-                %{result: {:error, [%{reason: :below_min}]}}
+                {:ok, %{"増減" => -1}},
+                {:error, %{"増減" => %{reason: :below_min, raw: "-2"}}}
               ]
             }} =
              Csvtl.parse("増減\n-1\n-2", adjustments())

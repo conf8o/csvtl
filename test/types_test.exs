@@ -8,8 +8,9 @@ defmodule Csvtl.TypesTest do
           {:integer, "-50", -50},
           {:date, "2026/12/25", ~D[2026-12-25]}
         ] do
-      assert Types.parse(type, raw) === value
-      assert Types.format(type, value) == raw
+      column = Types.definition!("値", type, [])
+      assert Types.parse(column, raw) === {:ok, value}
+      assert Types.format(column, value) == {:ok, raw}
     end
   end
 end

@@ -62,9 +62,9 @@ csv saison do
 end
 ```
 
-[変換定義](transformation.md) で `from saison` を指定すると、`Csvtl.transform(csv, Card.normalize())` は5行目から読み始める。ファイルごとに位置が異なる場合は `Csvtl.transform(csv, Card.normalize(), header_line: 3)` のように上書きできる。出力側のヘッダーは常に1行目に書き出す。
+この定義を [Csvtl.parse/2](api.md#parse2) に渡すと5行目から読み始める。変換定義で `from saison` を指定した場合も同じ位置から読む。呼び出し時の上書きは設けない。出力側のヘッダーは常に1行目に書き出す。
 
-指定行から末尾までを CSV として解析する。前置きでは引用符内の改行も数えるため、注記1件が2行にまたがり、その直後に列名がある場合は `header_line: 3` を指定する。行番号が範囲外の場合や、指定行に入力定義で必要な列名がない場合は `ArgumentError` が発生する。
+指定行から末尾までを CSV として解析する。前置きでは引用符内の改行も数えるため、注記1件が2行にまたがり、その直後に列名がある場合は `header_line 3` を指定する。行番号が範囲外の場合や、指定行に入力定義で宣言した列名がない場合は `{:error, reason}` を返す。
 
 ## 定義をデータとして取得する
 
@@ -94,23 +94,4 @@ end
 
 ## CSV の読み取り
 
-`Csvtl.parse/2` は変換定義なしで UTF-8 の CSV を読み取る。先頭の BOM は取り除く。`Csvtl.parse(csv, ratings(), header_line: 3)` のようにヘッダー位置を上書きできる。
-
-```elixir
-Csvtl.parse("評価,回答日,備考\n5,2026/01/02,良い\n0,2026/01/03,未回答", ratings())
-# {:ok, %{
-#   headers: ["評価", "回答日", "備考"],
-#   rows: [
-#     %{raw: ["5", "2026/01/02", "良い"],
-#       result: {:ok, %{"評価" => 5, "回答日" => ~D[2026-01-02], "備考" => "良い"}}},
-#     %{raw: ["0", "2026/01/03", "未回答"],
-#       result: {:error, [%{column: "評価", reason: :below_min}]}}
-#   ]
-# }}
-```
-
-`headers` と `raw` は未宣言の列も含めてファイルの列順を保つ。`raw` は CSV の引用符を解釈した後の文字列で、成功した行のマップには宣言した列だけが入る。
-
-- 列数がヘッダーと異なる明細は `:column_count` と期待数・実数を返す。列数が合う場合は全列を検証し、失敗を宣言順に並べる。理由は `:invalid_format`、`:invalid_date`、`:invalid_integer`、`:below_min`、`:above_max` のいずれか。後続行の読み取りは続ける。
-- ファイル単位の失敗は `{:error, reason}` で返す。理由は `:missing_header`、`{:missing_columns, names}`、`{:duplicate_columns, names}`、`:invalid_encoding`、`:invalid_csv`。列名の不足・重複は宣言した列について調べる。
-- `Csvtl.transform/3` は同じ読み取り処理を使い、ファイルまたは明細の読み取りに失敗すると `ArgumentError` で停止する。
+[Csvtl.parse/2](api.md#parse2) は指定行から UTF-8 の CSV を読み取り、ヘッダー先頭の BOM を取り除く。宣言した列の不足や重複、文字コードの不正、CSV の構文エラーは表全体のエラーとして返す。

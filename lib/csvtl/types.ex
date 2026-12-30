@@ -8,7 +8,7 @@ defmodule Csvtl.Types do
     %{name: name, type: type, rules: rules!(type, rules)}
   end
 
-  def date_format(rules), do: Keyword.get(rules, :format, @default_date_format)
+  defp date_format(rules), do: Keyword.get(rules, :format, @default_date_format)
 
   defp rules!(:text, []), do: []
 
@@ -42,25 +42,17 @@ defmodule Csvtl.Types do
     bounds
   end
 
-  def parse(type, value) do
-    case parse(type, value, rules!(type, [])) do
-      {:ok, parsed} -> parsed
-      {:error, reason} -> raise ArgumentError, inspect(reason)
-    end
-  end
+  def parse(%{type: :text}, value), do: {:ok, value}
 
-  def parse(:text, value, []), do: {:ok, value}
-
-  def parse(:integer, value, rules) do
+  def parse(%{type: :integer} = column, value) do
     case Integer.parse(value) do
-      {n, ""} -> check_bounds(n, rules)
+      {number, ""} -> validate(column, number)
       _ -> {:error, :invalid_integer}
     end
   end
 
-  def parse(:date, value, rules) do
-    format = date_format(rules)
-    separator = Map.fetch!(@separators, format)
+  def parse(%{type: :date, rules: rules}, value) do
+    separator = Map.fetch!(@separators, date_format(rules))
 
     case value do
       <<year::binary-size(4), ^separator, month::binary-size(2), ^separator, day::binary-size(2)>> ->
@@ -71,40 +63,33 @@ defmodule Csvtl.Types do
     end
   end
 
-  defp check_bounds(n, rules) do
+  def validate(%{type: :text}, value) when is_binary(value), do: {:ok, value}
+
+  def validate(%{type: :integer, rules: rules}, value) when is_integer(value) do
     cond do
-      not is_integer(n) -> {:error, :invalid_integer}
-      is_integer(rules[:min]) and n < rules[:min] -> {:error, :below_min}
-      is_integer(rules[:max]) and n > rules[:max] -> {:error, :above_max}
-      true -> {:ok, n}
+      is_integer(rules[:min]) and value < rules[:min] -> {:error, :below_min}
+      is_integer(rules[:max]) and value > rules[:max] -> {:error, :above_max}
+      true -> {:ok, value}
     end
   end
 
-  def format_column!(%{type: :integer, name: name, rules: rules}, value) do
-    case check_bounds(value, rules) do
-      {:ok, n} -> format(:integer, n)
-      {:error, reason} -> raise ArgumentError, "cannot format #{name}: #{reason}"
+  def validate(%{type: :date}, %Date{calendar: Calendar.ISO, year: year} = value)
+      when year in 0..9999,
+      do: {:ok, value}
+
+  def validate(%{type: type}, _), do: {:error, {:expected, type}}
+
+  def format(column, value) do
+    with {:ok, value} <- validate(column, value) do
+      {:ok, encode(column, value)}
     end
   end
 
-  def format_column!(%{type: :date, rules: rules}, value),
-    do: format({:date, date_format(rules)}, value)
+  defp encode(%{type: :text}, value), do: value
+  defp encode(%{type: :integer}, value), do: Integer.to_string(value)
 
-  def format_column!(%{type: :text}, value), do: format(:text, value)
-
-  def format(:text, value) when is_binary(value), do: value
-  def format(:integer, value), do: Integer.to_string(value)
-  def format(:date, value), do: format({:date, date_format([])}, value)
-
-  def format({:date, format}, %Date{calendar: Calendar.ISO, year: year} = date)
-      when year in 0..9999 do
-    iso = Date.to_iso8601(date)
-
-    case format do
-      "yyyy-mm-dd" -> iso
-      "yyyy/mm/dd" -> String.replace(iso, "-", "/")
-    end
+  defp encode(%{type: :date, rules: rules}, date) do
+    separator = Map.fetch!(@separators, date_format(rules))
+    String.replace(Date.to_iso8601(date), "-", <<separator>>)
   end
-
-  def format({:date, _format}, _value), do: raise(ArgumentError, "invalid date")
 end

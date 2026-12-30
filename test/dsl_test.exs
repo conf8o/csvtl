@@ -32,13 +32,13 @@ defmodule Csvtl.DSLTest do
     assert Example.implicit().options == []
     assert [%{rules: [format: "yyyy/mm/dd"]}] = Example.explicit().columns
     assert [%{rules: []}] = Example.implicit().columns
-    assert Example.implicit(:header_line) == 1
     csv = "利用日\n2026/01/02"
 
-    assert {:ok, %{rows: [%{result: {:ok, %{"利用日" => ~D[2026-01-02]}}}]}} =
-             Csvtl.parse(csv, Example.implicit())
-
-    assert Csvtl.parse(csv, Example.implicit()) == Csvtl.parse(csv, Example.explicit())
+    assert {:ok, implicit} = Csvtl.parse(csv, Example.implicit())
+    assert {:ok, explicit} = Csvtl.parse(csv, Example.explicit())
+    assert implicit.rows == [{:ok, %{"利用日" => ~D[2026-01-02]}}]
+    assert implicit.rows == explicit.rows
+    assert Csvtl.unparse(implicit) == Csvtl.unparse(explicit)
   end
 
   test "leading options preserve column order" do
@@ -50,7 +50,7 @@ defmodule Csvtl.DSLTest do
              ]
            }
 
-    assert Example.ordered(:header_line) == 3
+    refute function_exported?(Example, :ordered, 1)
   end
 
   test "rejects options after a column declaration" do
@@ -90,7 +90,7 @@ defmodule Csvtl.DSLTest do
   test "the documented transformation copies, trims, classifies and combines typed values" do
     row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => " ローソン ", "利用金額" => 1200}
 
-    assert Csvtl.transform_row(row, Card.rakuten_normalize()) == %{
+    assert convert(row) == %{
              "利用日" => ~D[2026-12-25],
              "店名" => "ローソン",
              "ジャンル" => "コンビニ",
@@ -105,7 +105,13 @@ defmodule Csvtl.DSLTest do
       row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => "書店", "利用金額" => amount}
 
       assert %{"取引区分" => ^category, "ジャンル" => "雑費"} =
-               Csvtl.transform_row(row, Card.rakuten_normalize())
+               convert(row)
     end
+  end
+
+  defp convert(row) do
+    data = Map.put(Card.rakuten(), :rows, [{:ok, row}])
+    assert {:ok, %{rows: [{:ok, converted}]}} = Csvtl.transform(data, Card.rakuten_normalize())
+    converted
   end
 end
