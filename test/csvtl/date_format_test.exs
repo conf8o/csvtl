@@ -9,7 +9,6 @@ defmodule Csvtl.DateFormatTest do
 
   csv result do
     date "日付", format: "yyyy-mm-dd"
-    text "表示日"
     text "摘要"
   end
 
@@ -18,11 +17,8 @@ defmodule Csvtl.DateFormatTest do
     to result
     resolve "日付", column("利用日")
 
-    resolve "表示日", column("利用日") do
-      date -> format_date(date, "yyyy/mm/dd")
-    end
-
     resolve "摘要" do
+      %{"店名" => ""} -> {:error, :empty_shop}
       row -> return String.trim(row["店名"])
     end
   end
@@ -36,7 +32,7 @@ defmodule Csvtl.DateFormatTest do
 
   test "converts both date formats and unwraps successful results" do
     output = transform("利用日,店名\n2024/02/29, 書店 \n", normalize())
-    assert output == "日付,表示日,摘要\r\n2024-02-29,2024/02/29,書店\r\n"
+    assert output == "日付,摘要\r\n2024-02-29,書店\r\n"
     assert transform(output, reverse_dates()) == "利用日,店名\r\n2024/02/29,書店\r\n"
   end
 
@@ -45,7 +41,7 @@ defmodule Csvtl.DateFormatTest do
       assert_raise ArgumentError, fn -> transform("利用日,店名\n#{input},書店", normalize()) end
     end
 
-    assert_raise ArgumentError, fn -> transform("日付,表示日,摘要\n2024/02/29,,書店", reverse_dates()) end
+    assert_raise ArgumentError, fn -> transform("日付,摘要\n2024/02/29,書店", reverse_dates()) end
   end
 
   test "date declarations reject unsupported formats during expansion" do
@@ -59,14 +55,11 @@ defmodule Csvtl.DateFormatTest do
     assert_raise ArgumentError, ~r/date format/, fn -> Macro.expand_once(declaration, __ENV__) end
   end
 
-  test "helpers return results and a failed resolver identifies its output column" do
+  test "return wraps a value and failed results identify the output column" do
     assert Csvtl.return(10) == {:ok, 10}
-    assert format_date(~D[2026-01-02], "yyyy-mm-dd") == {:ok, "2026-01-02"}
-    assert format_date(~D[2026-01-02], "invalid") == {:error, :invalid_format}
-    assert format_date(nil, "yyyy-mm-dd") == {:error, :invalid_date}
 
-    assert_raise ArgumentError, ~r/表示日.*invalid_date/, fn ->
-      transform_row(%{"利用日" => nil, "店名" => "書店"}, normalize())
+    assert_raise ArgumentError, ~r/摘要.*empty_shop/, fn ->
+      transform_row(%{"利用日" => ~D[2026-01-02], "店名" => ""}, normalize())
     end
   end
 end

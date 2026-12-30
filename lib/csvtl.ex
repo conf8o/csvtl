@@ -91,9 +91,6 @@ defmodule Csvtl do
   @doc "値を成功結果に包みます。return value は {:ok, value} を返します。"
   def return(value), do: {:ok, value}
 
-  @doc "Date を yyyy-mm-dd または yyyy/mm/dd の文字列に変換し、結果を返します。"
-  defdelegate format_date(date, format), to: Types
-
   @doc "型変換済みの入力行を受け取り、出力列名をキーとするマップを返します。"
   def transform_row(row, transformation) do
     Map.new(transformation.resolvers, fn {label, resolve} ->

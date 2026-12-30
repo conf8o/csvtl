@@ -30,25 +30,15 @@ defmodule Csvtl.Types do
   def format(:integer, value), do: Integer.to_string(value)
   def format(:date, value), do: format({:date, "yyyy-mm-dd"}, value)
 
-  def format({:date, format}, value) do
-    case format_date(value, format) do
-      {:ok, text} -> text
-      {:error, reason} -> raise ArgumentError, "cannot format date: #{reason}"
-    end
-  end
-
-  def format_date(_date, format) when not is_map_key(@separators, format),
-    do: {:error, :invalid_format}
-
-  def format_date(%Date{calendar: Calendar.ISO, year: year} = date, format)
+  def format({:date, format}, %Date{calendar: Calendar.ISO, year: year} = date)
       when year in 0..9999 do
     iso = Date.to_iso8601(date)
 
     case format do
-      "yyyy-mm-dd" -> {:ok, iso}
-      "yyyy/mm/dd" -> {:ok, String.replace(iso, "-", "/")}
+      "yyyy-mm-dd" -> iso
+      "yyyy/mm/dd" -> String.replace(iso, "-", "/")
     end
   end
 
-  def format_date(_date, _format), do: {:error, :invalid_date}
+  def format({:date, _format}, _value), do: raise(ArgumentError, "invalid date")
 end
