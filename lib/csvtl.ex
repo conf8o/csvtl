@@ -23,6 +23,9 @@ defmodule Csvtl do
         {:options, _, [[do: _]]} ->
           raise ArgumentError, "options block must precede all CSV columns"
 
+        {:date, _, [label, [format: format]]} when is_binary(label) ->
+          {label, Types.date_type!(format)}
+
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
           {label, type}
 
@@ -85,14 +88,26 @@ defmodule Csvtl do
   @doc "入力行から指定した列の値を取得する関数を返します。"
   def column(name), do: fn row -> Map.fetch!(row, name) end
 
+  @doc "出力値を明示します。通常の値を成功結果に包み、既存の Result はそのまま返します。"
+  def outcome(value), do: wrap(value)
+
+  defp wrap({:ok, _} = result), do: result
+  defp wrap({:error, _} = result), do: result
+  defp wrap(value), do: {:ok, value}
+
   @doc "型変換済みの入力行を受け取り、出力列名をキーとするマップを返します。"
   def transform_row(row, transformation) do
-    Map.new(transformation.resolvers, fn {label, resolve} -> {label, resolve.(row)} end)
+    Map.new(transformation.resolvers, fn {label, resolve} ->
+      case wrap(resolve.(row)) do
+        {:ok, value} -> {label, value}
+        {:error, reason} -> raise ArgumentError, "cannot resolve #{label}: #{inspect(reason)}"
+      end
+    end)
   end
 
   @doc """
   ヘッダー付きのCSV文字列を変換し、出力側の列の宣言順でCSV文字列を返します。
-  日付にはISO 8601形式（YYYY-MM-DD）を使います。
+  日付は既定で yyyy/mm/dd を使います。各 date 列の format: で yyyy-mm-dd も指定できます。
 
   `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
   空行や前置きの引用符内の改行も数えます。省略時は入力CSVの定義に従い、既定値は1行目です。指定行からCSVとして解析します。

@@ -1,0 +1,96 @@
+defmodule Csvtl.DateFormatTest do
+  use ExUnit.Case, async: true
+  import Csvtl
+
+  csv source do
+    date "利用日", format: "yyyy/mm/dd"
+    text "店名"
+  end
+
+  csv result do
+    date "日付", format: "yyyy-mm-dd"
+    text "摘要"
+  end
+
+  transformation normalize do
+    from source
+    to result
+    resolve "日付", column("利用日")
+
+    resolve "摘要" do
+      %{"店名" => ""} -> {:error, :empty_shop}
+      row -> outcome String.trim(row["店名"])
+    end
+  end
+
+  transformation mixed do
+    from source
+    to result
+    resolve "日付", column("利用日")
+
+    resolve "摘要", column("店名") do
+      "" ->
+        outcome {:error, :empty_shop}
+
+      "書店" ->
+        outcome {:ok, "本"}
+
+      shop ->
+        name = String.trim(shop)
+        String.upcase(name)
+    end
+  end
+
+  test "one resolver can mix explicit results with an implicit last expression" do
+    input = "利用日,店名\n2024/02/29,書店\n2024/03/01, cafe \n"
+    assert transform(input, mixed()) == "日付,摘要\r\n2024-02-29,本\r\n2024-03-01,CAFE\r\n"
+
+    assert_raise ArgumentError, ~r/摘要.*empty_shop/, fn ->
+      transform("利用日,店名\n2024/02/29,\n", mixed())
+    end
+  end
+
+  transformation reverse_dates do
+    from result
+    to source
+    resolve "利用日", column("日付")
+    resolve "店名", column("摘要")
+  end
+
+  test "converts both date formats and unwraps successful results" do
+    output = transform("利用日,店名\n2024/02/29, 書店 \n", normalize())
+    assert output == "日付,摘要\r\n2024-02-29,書店\r\n"
+    assert transform(output, reverse_dates()) == "利用日,店名\r\n2024/02/29,書店\r\n"
+  end
+
+  test "requires the declared separator, fixed widths and a real date" do
+    for input <- ["2025/02/29", "2024-02-29", "2024/2/29", "2024/02-29", "2024/02/29x"] do
+      assert_raise ArgumentError, fn -> transform("利用日,店名\n#{input},書店", normalize()) end
+    end
+
+    assert_raise ArgumentError, fn -> transform("日付,摘要\n2024/02/29,書店", reverse_dates()) end
+  end
+
+  test "date declarations reject unsupported formats during expansion" do
+    declaration =
+      quote do
+        Csvtl.csv invalid do
+          date "日付", format: "dd/mm/yyyy"
+        end
+      end
+
+    assert_raise ArgumentError, ~r/date format/, fn -> Macro.expand_once(declaration, __ENV__) end
+  end
+
+  test "outcome preserves existing results" do
+    assert outcome(10) == {:ok, 10}
+    assert outcome({:ok, 10}) == {:ok, 10}
+    assert outcome({:error, :empty_shop}) == {:error, :empty_shop}
+  end
+
+  test "failed results identify the output column" do
+    assert_raise ArgumentError, ~r/摘要.*empty_shop/, fn ->
+      transform_row(%{"利用日" => ~D[2026-01-02], "店名" => ""}, normalize())
+    end
+  end
+end

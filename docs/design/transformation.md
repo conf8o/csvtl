@@ -60,3 +60,9 @@ resolve "取引区分" do
   _ -> "支払い"
 end
 ```
+
+### 加工ブロックの戻り値
+
+`resolve` は通常の値と Result の両方を受け取る。最後の式に [outcome](functions.md#outcome1) を付けても省略しても、通常の値と `{:ok, value}` は同じ出力値になる。
+
+`{:error, reason}` を受け取ると、`Csvtl.transform_row/2` は出力列名と理由を含む `ArgumentError` を送出する。`Csvtl.transform/3` もその時点で停止する。成功時は従来どおり、前者はマップ、後者は CSV 文字列を返す。
