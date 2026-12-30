@@ -88,16 +88,19 @@ defmodule Csvtl do
   @doc "入力行から指定した列の値を取得する関数を返します。"
   def column(name), do: fn row -> Map.fetch!(row, name) end
 
-  @doc "値を成功結果に包みます。return value は {:ok, value} を返します。"
-  def return(value), do: {:ok, value}
+  @doc "出力値を明示します。通常の値を成功結果に包み、既存の Result はそのまま返します。"
+  def output(value), do: wrap(value)
+
+  defp wrap({:ok, _} = result), do: result
+  defp wrap({:error, _} = result), do: result
+  defp wrap(value), do: {:ok, value}
 
   @doc "型変換済みの入力行を受け取り、出力列名をキーとするマップを返します。"
   def transform_row(row, transformation) do
     Map.new(transformation.resolvers, fn {label, resolve} ->
-      case resolve.(row) do
+      case wrap(resolve.(row)) do
         {:ok, value} -> {label, value}
         {:error, reason} -> raise ArgumentError, "cannot resolve #{label}: #{inspect(reason)}"
-        value -> {label, value}
       end
     end)
   end

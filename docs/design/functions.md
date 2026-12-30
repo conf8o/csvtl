@@ -26,12 +26,18 @@ resolve "店名", column("利用店名・商品名") do
 end
 ```
 
-## return/1
+## output/1
 
-`return value` は値を成功結果 `{:ok, value}` に包む関数。括弧を省略して書ける。呼び出した後も処理は続くので、結果を返したい節の最後に置く。
+加工ブロックでは、選ばれた節の最後の式が出力値を決める。出力値を明示したい箇所には `output` を付けられる。式の数に関係なく省略でき、同じブロックの中でも自由に選べる。
 
 ```elixir
-resolve "店名", column("利用店名・商品名") do
-  shop -> return String.trim(shop)
+resolve "分類", column("店名") do
+  "書店" -> "本"
+  "スーパー" -> output "食料品"
+  shop ->
+    name = String.trim(shop)
+    String.upcase(name)
 end
 ```
+
+`output` は通常の値を `{:ok, value}` に包む関数。既存の `{:ok, value}` と `{:error, reason}` はそのまま返す。呼び出した後に式が続く場合は、その式も実行される。
