@@ -12,7 +12,7 @@
 
 ## 入力と戻り値の例
 
-まず出力先も変換規則も指定せずに、入力を読めるとどうか。例では `Card.statement` に `date "利用日"` と `integer "利用金額"` を宣言する。
+まず出力先も変換規則も指定せずに、入力を読めるとどうか。例では `Card.statement` に `date "利用日", format: "yyyy-mm-dd"` と `integer "利用金額"` を宣言する。
 
 ```elixir
 csv = """
@@ -60,7 +60,7 @@ defmodule Statements do
   import Csvtl
 
   csv card do
-    date "利用日"
+    date "利用日", format: "yyyy-mm-dd"
     text "利用店名・商品名"
     integer "利用金額"
   end
@@ -70,9 +70,9 @@ definition = Statements.card()
 # %{
 #   header_line: 1,
 #   columns: [
-#     %{name: "利用日", type: :date, options: []},
-#     %{name: "利用店名・商品名", type: :text, options: []},
-#     %{name: "利用金額", type: :integer, options: []}
+#     %{name: "利用日", type: :date, rules: [format: "yyyy-mm-dd"]},
+#     %{name: "利用店名・商品名", type: :text, rules: []},
+#     %{name: "利用金額", type: :integer, rules: []}
 #   ]
 # }
 
@@ -80,9 +80,51 @@ Csvtl.parse(csv, definition)
 Enum.map(definition.columns, & &1.name)
 ```
 
-日付の書式や整数の範囲も各列の `options` に持たせられる。変換定義の `from` と `to` にも同じ形の値を持たせれば、`Csvtl.parse(csv, rule.from)` と単独のパースで読み方が揃う。ヘッダー位置は `rule.from.header_line` に集約できる。
+日付の書式や整数の範囲も各列の `rules` に持たせられる。変換定義の `from` と `to` にも同じ形の値を持たせれば、`Csvtl.parse(csv, rule.from)` と単独のパースで読み方が揃う。ヘッダー位置は `rule.from.header_line` に集約できる。
 
 戻り値を変える場合は、列リストを直接使う箇所を洗い出す。ヘッダー位置の上書きと、既存の `transform/3` が失敗時に例外を出す振る舞いもテストで確認する。
+
+## 書式と制約をどう書くか
+
+[現在の CSV 定義](../docs/design/csv.md) では、ファイル内のヘッダー位置を `options do` に書き、日付の書式を列に直接書く。列の宣言と、生成されたデータを読むときの名前を分けて考える。
+
+```elixir
+csv ratings do
+  options do
+    header_line 5
+  end
+
+  date "回答日", format: "yyyy-mm-dd"
+  integer "評価", min: 1, max: 5
+end
+```
+
+`min:` と `max:` は[列の制約の案](20261230_column_constraints.md)。宣言に `rules: [min: 1, max: 5]` と書く方法もあるが、列名のすぐ隣に範囲が見える上の書き方を第一候補にしたい。
+
+生成したデータでは `column.rules` と呼ぶ案がある。`options` は宣言時に省略できる項目を表しやすい。一方、書式を省略しても日付には既定の `yyyy/mm/dd` が適用される。読み手が「この列は何を受け付けるか」を調べるなら、既定値を含めた規則を返す方が分かりやすい。
+
+```elixir
+# date "回答日" の場合
+%{name: "回答日", type: :date, rules: [format: "yyyy/mm/dd"]}
+```
+
+もう一案は `%{name: "回答日", type: :date, format: "yyyy/mm/dd", constraints: []}`。書式は文字列と値の対応を決め、範囲は値の妥当性を決める。たとえば出力時、日付の書式は文字列を作るために使い、評価の範囲は書き出す前の検証に使う。この違いを構造にも出すか、読み書きと検証をまとめて `rules` と呼ぶかが論点になる。
+
+### 方針案：列に直接書き、生成データでは `rules` にまとめる
+
+DSL では `format:`、`min:`、`max:` を列名の後に直接書く。`rules:` の指定は不要とする。上の `ratings` の例からは次の値を生成する。
+
+```elixir
+%{
+  header_line: 5,
+  columns: [
+    %{name: "回答日", type: :date, rules: [format: "yyyy-mm-dd"]},
+    %{name: "評価", type: :integer, rules: [min: 1, max: 5]}
+  ]
+}
+```
+
+全列が `name`、`type`、`rules` を持つ。既定値を含めて適用する規則がない列では `rules: []` とする。これなら、列を読み取る側は型ごとに規則のキーを拾い集めずに、`Types.parse(column.type, value, column.rules)` のように型ごとの処理へ渡せる。
 
 ## 家計簿に取り込むまで
 
