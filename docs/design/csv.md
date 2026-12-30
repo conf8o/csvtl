@@ -23,6 +23,29 @@ CSV の構造は変換処理から独立して定義する。同じ CSV 定義�
 
 出力 CSV のカラム順は、出力側の CSV 定義で宣言した順序で決まる。
 
+## 日付の書式
+
+`date` の `format:` で、入力列が受け付ける書式と出力列に書き出す書式をそれぞれ指定できる。次の例では `2026/01/02` を読み、`2026-01-02` と書き出す。
+
+```elixir
+csv statement do
+  date "利用日", format: "yyyy/mm/dd"
+end
+
+csv entries do
+  date "日付", format: "yyyy-mm-dd"
+end
+
+transformation normalize do
+  from statement
+  to entries
+
+  resolve "日付", column("利用日")
+end
+```
+
+書式を省略すると `yyyy-mm-dd` になる。入力の検証とエラーについては [日付型](types.md#日付型) を参照。
+
 ## 入力ファイル内のヘッダー位置
 
 入力形式ごとに、列名がある行を `options` ブロック内の `header_line` で指定できる。行番号は1から始まり、空行も数える。`options` を省略すると1行目になる。指定する場合は `csv` の先頭に1つだけ書く。カラム定義の後に置くとコンパイル時にエラーになる。

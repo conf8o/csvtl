@@ -25,3 +25,25 @@ resolve "店名", column("利用店名・商品名") do
   shop -> String.trim(shop)
 end
 ```
+
+## return/1
+
+`return value` は値を成功結果 `{:ok, value}` に包む関数。括弧を省略して書ける。呼び出した後も処理は続くので、結果を返したい節の最後に置く。
+
+```elixir
+resolve "店名", column("利用店名・商品名") do
+  shop -> return String.trim(shop)
+end
+```
+
+## format_date/2
+
+`format_date(date, format)` は日付を文字列に変換した結果を返す。例えば `format_date(~D[2026-01-02], "yyyy/mm/dd")` は `{:ok, "2026/01/02"}` を返す。`text` 型の出力列に使う場合は、そのまま加工ブロックの最後に書く。
+
+```elixir
+resolve "表示日", column("利用日") do
+  date -> format_date(date, "yyyy/mm/dd")
+end
+```
+
+[日付型](types.md#日付型) と同じ2種類の書式を指定できる。未対応の書式には `{:error, :invalid_format}`、対象外の日付（ISO 暦の年 0000〜9999 の `Date` 以外）には `{:error, :invalid_date}` を返す。
