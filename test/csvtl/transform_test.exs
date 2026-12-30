@@ -14,7 +14,7 @@ defmodule Csvtl.TransformTest do
     -50,2026/12/26,"本,文具"
     """
 
-    output = Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
+    assert {:ok, output} = Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["利用日", "店名", "ジャンル", "金額", "取引区分", "摘要"],
@@ -26,48 +26,41 @@ defmodule Csvtl.TransformTest do
   test "default date columns reject hyphenated input" do
     input = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
 
-    assert_raise ArgumentError, ~r{yyyy/mm/dd}, fn ->
-      Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
-    end
+    assert {:error, {:row_errors, [{1, %{"利用日" => %{reason: :invalid_date}}}]}} =
+             Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
   end
 
-  test "starts parsing at the specified line after metadata and a blank line" do
-    metadata = "明細種別,カード\r\n対象期間,2026年12月\r\n注記,\"CSV形式外の前置き\r\n\r\n"
+  test "header_line counts physical lines including quoted metadata and blank lines" do
+    metadata = "注記,\"前半\n後半\"\n前置き,\"不正\n\n"
     table = "利用日,利用店名・商品名,利用金額\r\n2026/12/25,\"本,文具\r\nその他\",1200\r\n"
-    transform = Fixtures.Card.rakuten_normalize()
-
-    assert Csvtl.transform(metadata <> table, transform, header_line: 5) ==
-             Csvtl.transform(table, transform)
+    rule = Fixtures.Card.rakuten_normalize()
+    definition = %{rule.from | options: [header_line: 5]}
+    assert {:ok, data} = Csvtl.parse(metadata <> table, definition)
+    assert Csvtl.unparse(data) == {:ok, table}
   end
 
-  test "header_line counts physical lines inside quoted metadata" do
-    metadata = "注記,\"前半\n後半\"\n"
-    table = "利用日,利用店名・商品名,利用金額\n2026/12/25,書店,1200\n"
-    transform = Fixtures.Card.rakuten_normalize()
+  test "rejects invalid DSL header position" do
+    require Csvtl
 
-    assert Csvtl.transform(metadata <> table, transform, header_line: 3) ==
-             Csvtl.transform(table, transform)
-  end
+    declaration =
+      quote do
+        Csvtl.csv invalid do
+          options do
+            header_line 0
+          end
 
-  test "rejects an invalid or missing header line" do
-    input = "利用日,利用店名・商品名,利用金額\n2026/12/25,ローソン,1200\n"
-    transform = Fixtures.Card.rakuten_normalize()
+          integer "金額"
+        end
+      end
 
     assert_raise ArgumentError, ~r/header_line must be a positive integer/, fn ->
-      Csvtl.transform(input, transform, header_line: 0)
-    end
-
-    assert_raise ArgumentError, ~r/no CSV header at header_line 3/, fn ->
-      Csvtl.transform(input, transform, header_line: 3)
+      Macro.expand_once(declaration, __ENV__)
     end
   end
 
-  test "reports missing input columns even when the specified header has no data rows" do
-    input = "対象期間,2026年12月\n利用日,利用店名・商品名\n"
-
-    assert_raise ArgumentError, ~r/header_line 2.*利用金額/, fn ->
-      Csvtl.transform(input, Fixtures.Card.rakuten_normalize(), header_line: 2)
-    end
+  test "reports missing columns even without data rows" do
+    assert {:error, {:missing_columns, ["利用金額"]}} =
+             Csvtl.transform("利用日,利用店名・商品名\n", Fixtures.Card.rakuten_normalize())
   end
 
   defmodule Summary do
@@ -112,14 +105,16 @@ defmodule Csvtl.TransformTest do
     end
   end
 
-  test "CSV header_line applies only to input and can be overridden per file" do
+  test "CSV header_line applies only to input and cannot be overridden per file" do
     table = "金額\r\n1200\r\n"
-    assert Csvtl.transform("カード\n期間\n注記\n\n" <> table, Summary.normalize()) == table
-    assert Csvtl.transform(table, Summary.normalize(), header_line: 1) == table
+    assert Csvtl.transform("カード\n期間\n注記\n\n" <> table, Summary.normalize()) == {:ok, table}
+    assert Csvtl.transform(table, Summary.normalize()) == {:error, {:missing_header, 5}}
+    refute function_exported?(Csvtl, :transform, 3)
+    refute function_exported?(Csvtl, :transform_row, 2)
   end
 
   test "each rule sees the original row and the output CSV definition determines output order" do
-    output = Csvtl.transform("金額\n-50\n0\n20\n", Summary.summarize())
+    assert {:ok, output} = Csvtl.transform("金額\n-50\n0\n20\n", Summary.summarize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [
              ["取引区分", "金額"],

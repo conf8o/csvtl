@@ -16,8 +16,15 @@ defmodule Csvtl.DSLTest do
   end
 
   test "leading options preserve column order" do
-    assert Example.ordered() == [{"店名", :text}, {"金額", :integer}]
-    assert Example.ordered(:header_line) == 3
+    assert Example.ordered() == %{
+             options: [header_line: 3],
+             columns: [
+               %{name: "店名", type: :text, rules: []},
+               %{name: "金額", type: :integer, rules: []}
+             ]
+           }
+
+    refute function_exported?(Example, :ordered, 1)
   end
 
   test "rejects options after a column declaration" do
@@ -40,7 +47,11 @@ defmodule Csvtl.DSLTest do
   end
 
   test "CSV definitions retain types and declaration order and can be referenced by name" do
-    assert Card.rakuten() == [{"利用日", :date}, {"利用店名・商品名", :text}, {"利用金額", :integer}]
+    assert Card.rakuten().options == [header_line: 1]
+
+    assert [%{name: "利用日", type: :date, rules: [format: "yyyy/mm/dd"]} | _] =
+             Card.rakuten().columns
+
     transformation = Card.rakuten_normalize()
     assert transformation.from == Card.rakuten()
     assert transformation.to == Card.transaction()
@@ -49,7 +60,7 @@ defmodule Csvtl.DSLTest do
   test "the documented transformation copies, trims, classifies and combines typed values" do
     row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => " ローソン ", "利用金額" => 1200}
 
-    assert Csvtl.transform_row(row, Card.rakuten_normalize()) == %{
+    assert convert(row) == %{
              "利用日" => ~D[2026-12-25],
              "店名" => "ローソン",
              "ジャンル" => "コンビニ",
@@ -64,7 +75,13 @@ defmodule Csvtl.DSLTest do
       row = %{"利用日" => ~D[2026-12-25], "利用店名・商品名" => "書店", "利用金額" => amount}
 
       assert %{"取引区分" => ^category, "ジャンル" => "雑費"} =
-               Csvtl.transform_row(row, Card.rakuten_normalize())
+               convert(row)
     end
+  end
+
+  defp convert(row) do
+    data = Map.put(Card.rakuten(), :rows, [{:ok, row}])
+    assert {:ok, %{rows: [{:ok, converted}]}} = Csvtl.transform(data, Card.rakuten_normalize())
+    converted
   end
 end

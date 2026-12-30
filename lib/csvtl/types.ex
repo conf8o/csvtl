@@ -1,45 +1,60 @@
 defmodule Csvtl.Types do
   @moduledoc false
 
-  @default_date_format "yyyy/mm/dd"
   @separators %{"yyyy-mm-dd" => ?-, "yyyy/mm/dd" => ?/}
 
-  def date_type!(format) when is_map_key(@separators, format), do: {:date, format}
+  def column(name, :date), do: date_column!(name, "yyyy/mm/dd")
+  def column(name, type), do: %{name: name, type: type, rules: []}
 
-  def date_type!(format) do
+  def date_column!(name, format) when is_map_key(@separators, format) do
+    %{name: name, type: :date, rules: [format: format]}
+  end
+
+  def date_column!(_name, format) do
     raise ArgumentError,
           "unsupported date format: #{inspect(format)} (expected yyyy-mm-dd or yyyy/mm/dd)"
   end
 
-  def parse(:text, value), do: value
-  def parse(:integer, value), do: String.to_integer(value)
-  def parse(:date, value), do: parse({:date, @default_date_format}, value)
+  def parse(%{type: :text}, value), do: {:ok, value}
 
-  def parse({:date, format}, value) do
-    separator = Map.fetch!(@separators, format)
-
-    case value do
-      <<year::binary-size(4), ^separator, month::binary-size(2), ^separator, day::binary-size(2)>> ->
-        Date.from_iso8601!(year <> "-" <> month <> "-" <> day)
-
-      _ ->
-        raise ArgumentError, "expected date in #{format} format"
+  def parse(%{type: :integer}, value) do
+    case Integer.parse(value) do
+      {number, ""} -> {:ok, number}
+      _ -> {:error, :invalid_integer}
     end
   end
 
-  def format(:text, value) when is_binary(value), do: value
-  def format(:integer, value), do: Integer.to_string(value)
-  def format(:date, value), do: format({:date, @default_date_format}, value)
+  def parse(%{type: :date, rules: rules}, value) do
+    separator = Map.fetch!(@separators, rules[:format])
 
-  def format({:date, format}, %Date{calendar: Calendar.ISO, year: year} = date)
-      when year in 0..9999 do
-    iso = Date.to_iso8601(date)
-
-    case format do
-      "yyyy-mm-dd" -> iso
-      "yyyy/mm/dd" -> String.replace(iso, "-", "/")
+    with <<year::binary-size(4), ^separator, month::binary-size(2), ^separator,
+           day::binary-size(2)>> <- value,
+         {:ok, date} <- Date.from_iso8601(year <> "-" <> month <> "-" <> day) do
+      {:ok, date}
+    else
+      _ -> {:error, :invalid_date}
     end
   end
 
-  def format({:date, _format}, _value), do: raise(ArgumentError, "invalid date")
+  def validate(:text, value) when is_binary(value), do: {:ok, value}
+  def validate(:integer, value) when is_integer(value), do: {:ok, value}
+
+  def validate(:date, %Date{calendar: Calendar.ISO, year: year} = value) when year in 0..9999,
+    do: {:ok, value}
+
+  def validate(type, _), do: {:error, {:expected, type}}
+
+  def format(column, value) do
+    with {:ok, value} <- validate(column.type, value) do
+      {:ok, encode(column, value)}
+    end
+  end
+
+  defp encode(%{type: :text}, value), do: value
+  defp encode(%{type: :integer}, value), do: Integer.to_string(value)
+
+  defp encode(%{type: :date, rules: rules}, date) do
+    separator = Map.fetch!(@separators, rules[:format])
+    String.replace(Date.to_iso8601(date), "-", <<separator>>)
+  end
 end

@@ -16,7 +16,12 @@ defmodule Csvtl do
     {blocks, declarations} =
       Enum.split_while(statements(body), &match?({:options, _, [[do: _]]}, &1))
 
-    header_line = header_line!(csv_options(blocks), 1)
+    options = Keyword.validate!(csv_options(blocks), header_line: 1)
+    line = options[:header_line]
+
+    unless is_integer(line) and line > 0 do
+      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(line)}"
+    end
 
     columns =
       Enum.map(declarations, fn
@@ -24,18 +29,17 @@ defmodule Csvtl do
           raise ArgumentError, "options block must precede all CSV columns"
 
         {:date, _, [label, [format: format]]} when is_binary(label) ->
-          {label, Types.date_type!(format)}
+          Types.date_column!(label, format)
 
         {type, _, [label]} when type in [:text, :integer, :date] and is_binary(label) ->
-          {label, type}
+          Types.column(label, type)
 
         other ->
           raise ArgumentError, "invalid CSV column: #{Macro.to_string(other)}"
       end)
 
     quote do
-      def unquote(name)(), do: unquote(columns)
-      def unquote(name)(:header_line), do: unquote(header_line)
+      def unquote(name)(), do: unquote(Macro.escape(%{options: options, columns: columns}))
     end
   end
 
@@ -47,7 +51,6 @@ defmodule Csvtl do
     quote do
       def unquote(name)() do
         %{
-          header_line: unquote(source)(:header_line),
           from: unquote(source)(),
           to: unquote(target)(),
           resolvers: unquote(resolvers)
@@ -95,77 +98,139 @@ defmodule Csvtl do
   defp wrap({:error, _} = result), do: result
   defp wrap(value), do: {:ok, value}
 
-  @doc "型変換済みの入力行を受け取り、出力列名をキーとするマップを返します。"
-  def transform_row(row, transformation) do
-    Map.new(transformation.resolvers, fn {label, resolve} ->
-      case wrap(resolve.(row)) do
-        {:ok, value} -> {label, value}
-        {:error, reason} -> raise ArgumentError, "cannot resolve #{label}: #{inspect(reason)}"
+  @doc """
+  CSV定義に従い、表を読めたら `{:ok, data}`、読めない場合は `{:error, reason}` を返します。
+  `data.rows` には入力順に `{:ok, row}` または `{:error, errors}` が入ります。
+  """
+  def parse(text, %{options: options, columns: columns} = definition) do
+    line = options[:header_line]
+    table = text |> String.split("\n", parts: line) |> Enum.at(line - 1, "")
+
+    case CSV.parse_string(table, skip_headers: false) do
+      [] ->
+        {:error, {:missing_header, line}}
+
+      [labels | records] ->
+        with :ok <- check_header(labels, columns) do
+          rows = Enum.map(records, &parse_row(&1, labels, columns))
+          {:ok, Map.put(definition, :rows, rows)}
+        end
+    end
+  rescue
+    NimbleCSV.ParseError -> {:error, :invalid_csv}
+  end
+
+  defp check_header(labels, columns) do
+    counts = Enum.frequencies(labels)
+    missing = for %{name: name} <- columns, not Map.has_key?(counts, name), do: name
+    duplicates = for %{name: name} <- columns, Map.get(counts, name, 0) > 1, do: name
+
+    cond do
+      missing != [] -> {:error, {:missing_columns, missing}}
+      duplicates != [] -> {:error, {:duplicate_columns, duplicates}}
+      true -> :ok
+    end
+  end
+
+  defp parse_row(fields, labels, _) when length(fields) != length(labels),
+    do: {:error, :wrong_column_count}
+
+  defp parse_row(fields, labels, columns) do
+    values = Map.new(Enum.zip(labels, fields))
+
+    collect_row(columns, fn column ->
+      raw = Map.fetch!(values, column.name)
+
+      case Types.parse(column, raw) do
+        {:ok, _} = success -> success
+        {:error, reason} -> {:error, %{reason: reason, raw: raw}}
       end
     end)
   end
 
   @doc """
-  ヘッダー付きのCSV文字列を変換し、出力側の列の宣言順でCSV文字列を返します。
-  日付は既定で yyyy/mm/dd を使います。各 date 列の format: で yyyy-mm-dd も指定できます。
-
-  `:header_line` に入力ヘッダーの行番号を指定できます。文字列の先頭を1行目とし、
-  空行や前置きの引用符内の改行も数えます。省略時は入力CSVの定義に従い、既定値は1行目です。指定行からCSVとして解析します。
-
-  例えば、先頭4行に前置きがあるファイルは次のように変換できます。
-
-      Csvtl.transform(csv, Card.normalize(), header_line: 5)
+  CSVデータまたは文字列を変換し、同じ形式で `{:ok, value}` を返します。
+  行エラーはデータに残し、文字列への書き出し時には `{:error, reason}` を返します。
   """
-  def transform(csv, transformation, opts \\ []) do
-    header_line = header_line!(opts, Map.get(transformation, :header_line, 1))
-
-    [labels | rows] =
-      case csv |> csv_from_line(header_line) |> CSV.parse_string(skip_headers: false) do
-        [] -> raise ArgumentError, "no CSV header at header_line #{header_line}"
-        records -> records
-      end
-
-    missing = for {label, _type} <- transformation.from, label not in labels, do: label
-
-    if missing != [] do
-      raise ArgumentError,
-            "CSV header at header_line #{header_line} is missing input columns: #{inspect(missing)}"
+  def transform(text, rule) when is_binary(text) do
+    with {:ok, data} <- parse(text, rule.from),
+         {:ok, converted} <- transform(data, rule) do
+      unparse(converted)
     end
+  end
 
-    output_labels = Enum.map(transformation.to, &elem(&1, 0))
+  def transform(%{columns: columns, rows: rows}, rule) do
+    resolvers = Map.new(rule.resolvers)
 
-    output_rows =
-      Enum.map(rows, fn fields ->
-        raw = Map.new(Enum.zip(labels, fields))
+    missing =
+      for column <- rule.to.columns, not Map.has_key?(resolvers, column.name), do: column.name
 
-        input =
-          Map.new(transformation.from, fn {label, type} ->
-            {label, Types.parse(type, Map.fetch!(raw, label))}
+    cond do
+      columns != rule.from.columns ->
+        {:error, :incompatible_columns}
+
+      missing != [] ->
+        {:error, {:missing_resolvers, missing}}
+
+      true ->
+        converted =
+          map_rows(rows, rule.to.columns, fn row, column ->
+            resolve = Map.fetch!(resolvers, column.name)
+
+            with {:ok, value} <- wrap(resolve.(row)) do
+              Types.validate(column.type, value)
+            end
           end)
 
-        output = transform_row(input, transformation)
+        {:ok, Map.put(rule.to, :rows, converted)}
+    end
+  end
 
-        Enum.map(transformation.to, fn {label, type} ->
-          Types.format(type, Map.fetch!(output, label))
+  defp map_rows(rows, columns, evaluate) do
+    Enum.map(rows, fn
+      {:error, _} = error ->
+        error
+
+      {:ok, row} ->
+        collect_row(columns, fn column ->
+          case evaluate.(row, column) do
+            {:ok, _} = success -> success
+            {:error, reason} -> {:error, %{reason: reason}}
+          end
         end)
+    end)
+  end
+
+  defp collect_row(columns, evaluate) do
+    results = Enum.map(columns, &{&1.name, evaluate.(&1)})
+    errors = for {name, {:error, error}} <- results, into: %{}, do: {name, error}
+
+    if map_size(errors) == 0 do
+      {:ok, for({name, {:ok, value}} <- results, into: %{}, do: {name, value})}
+    else
+      {:error, errors}
+    end
+  end
+
+  @doc """
+  列の宣言順と書式で `{:ok, text}` を返します。行エラーがある場合は
+  `{:error, {:row_errors, errors}}` を返し、明細番号は1から数えます。
+  """
+  def unparse(%{columns: columns, rows: rows}) do
+    labels = Enum.map(columns, & &1.name)
+
+    formatted =
+      map_rows(rows, columns, fn row, column ->
+        Types.format(column, Map.get(row, column.name))
       end)
 
-    [output_labels | output_rows] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()
-  end
+    errors = for {{:error, error}, index} <- Enum.with_index(formatted, 1), do: {index, error}
 
-  defp header_line!(opts, default) do
-    [header_line: header_line] = Keyword.validate!(opts, header_line: default)
-
-    unless is_integer(header_line) and header_line > 0 do
-      raise ArgumentError, "header_line must be a positive integer, got: #{inspect(header_line)}"
+    if errors == [] do
+      records = for {:ok, row} <- formatted, do: Enum.map(labels, &Map.fetch!(row, &1))
+      {:ok, [labels | records] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
+    else
+      {:error, {:row_errors, errors}}
     end
-
-    header_line
-  end
-
-  defp csv_from_line(csv, line) do
-    csv
-    |> String.split("\n", parts: line)
-    |> Enum.at(line - 1, "")
   end
 end

@@ -62,6 +62,6 @@ csv saison do
 end
 ```
 
-[変換定義](transformation.md) で `from saison` を指定すると、`Csvtl.transform(csv, Card.normalize())` は5行目から読み始める。ファイルごとに位置が異なる場合は `Csvtl.transform(csv, Card.normalize(), header_line: 3)` のように上書きできる。出力側のヘッダーは常に1行目に書き出す。
+この定義を [Csvtl.parse/2](api.md#parse2) に渡すと5行目から読み始める。変換定義で `from saison` を指定した場合も同じ位置から読む。呼び出し時の上書きは設けない。出力側のヘッダーは常に1行目に書き出す。
 
-指定行から末尾までを CSV として解析する。前置きでは引用符内の改行も数えるため、注記1件が2行にまたがり、その直後に列名がある場合は `header_line: 3` を指定する。行番号が範囲外の場合や、指定行に入力定義で必要な列名がない場合は `ArgumentError` が発生する。
+指定行から末尾までを CSV として解析する。前置きでは引用符内の改行も数えるため、注記1件が2行にまたがり、その直後に列名がある場合は `header_line 3` を指定する。行番号が範囲外の場合や、指定行に入力定義で宣言した列名がない場合は `{:error, reason}` を返す。
