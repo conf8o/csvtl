@@ -31,8 +31,8 @@ defmodule Csvtl.ParseTest do
     assert data.columns == ratings().columns
 
     errors = %{
-      "日付" => %{reason: :invalid_date, raw: "2025-02-29"},
-      "評価" => %{reason: :below_min, raw: "0"}
+      "日付" => {:error, %{reason: :invalid_date, raw: "2025-02-29"}},
+      "評価" => {:error, %{reason: :below_min, raw: "0"}}
     }
 
     assert data.rows == [
@@ -51,8 +51,8 @@ defmodule Csvtl.ParseTest do
             %{
               rows: [
                 {:error, :wrong_column_count},
-                {:error, %{"評価" => %{reason: :above_max, raw: "6"}}},
-                {:error, %{"評価" => %{reason: :invalid_integer, raw: "x"}}}
+                {:error, %{"評価" => {:error, %{reason: :above_max, raw: "6"}}}},
+                {:error, %{"評価" => {:error, %{reason: :invalid_integer, raw: "x"}}}}
               ]
             }} = Csvtl.parse(input, ratings())
 
@@ -70,12 +70,16 @@ defmodule Csvtl.ParseTest do
     rule = %{copy() | resolvers: [{"日付", column("日付")}, {"評価", fn _ -> 6 end}]}
     text = "a\n日付,評価\n2026-01-02,5"
 
-    assert {:error, {:row_errors, [{1, %{"評価" => %{reason: :above_max}}}]}} =
+    assert {:error, {:row_errors, [{1, %{"評価" => {:error, %{reason: :above_max}}}}]}} =
              transform(text, rule)
 
     assert {:ok, data} = parse(text, ratings())
     invalid = %{data | rows: [{:ok, %{"日付" => ~D[2026-01-02], "評価" => 0}}]}
-    assert {:error, {:row_errors, [{1, %{"評価" => %{reason: :below_min}}}]}} = unparse(invalid)
+
+    assert {:error,
+            {:row_errors,
+             [{1, %{"日付" => {:ok, "2026-01-02"}, "評価" => {:error, %{reason: :below_min}}}}]}} =
+             unparse(invalid)
   end
 
   test "BOM 付きのヘッダーだけなら明細は空になる" do
@@ -105,7 +109,7 @@ defmodule Csvtl.ParseTest do
             %{
               rows: [
                 {:ok, %{"増減" => -1}},
-                {:error, %{"増減" => %{reason: :below_min, raw: "-2"}}}
+                {:error, %{"増減" => {:error, %{reason: :below_min, raw: "-2"}}}}
               ]
             }} =
              Csvtl.parse("増減\n-1\n-2", adjustments())

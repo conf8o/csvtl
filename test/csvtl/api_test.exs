@@ -2,7 +2,7 @@ defmodule Csvtl.ApiTest do
   use ExUnit.Case, async: true
   alias Fixtures.Card
 
-  test "parse keeps typed rows and collects only invalid cells in input order" do
+  test "parse keeps typed rows and retains every cell result on failed rows in input order" do
     rule = Card.rakuten_normalize()
 
     text = """
@@ -15,23 +15,28 @@ defmodule Csvtl.ApiTest do
     assert {:ok, input} = Csvtl.parse(text, rule.from)
     assert Map.delete(input, :rows) == rule.from
 
-    errors = %{
-      "利用金額" => %{reason: :invalid_integer, raw: "abc"},
-      "利用日" => %{reason: :invalid_date, raw: "2026/02/30"}
+    first = %{
+      "利用店名・商品名" => {:ok, "書店"},
+      "利用金額" => {:error, %{reason: :invalid_integer, raw: "abc"}},
+      "利用日" => {:error, %{reason: :invalid_date, raw: "2026/02/30"}}
     }
 
-    amount = %{"利用金額" => %{reason: :invalid_integer, raw: "12x"}}
+    second = %{
+      "利用日" => {:ok, ~D[2026-01-01]},
+      "利用店名・商品名" => {:ok, "書店"},
+      "利用金額" => {:error, %{reason: :invalid_integer, raw: "12x"}}
+    }
 
     assert input.rows == [
-             {:error, errors},
-             {:error, amount},
+             {:error, first},
+             {:error, second},
              {:ok, %{"利用金額" => 1200, "利用日" => ~D[2026-01-02], "利用店名・商品名" => "書店"}}
            ]
 
     assert {:ok, output} = Csvtl.transform(input, rule)
     assert Map.delete(output, :rows) == rule.to
-    assert [{:error, ^errors}, {:error, ^amount}, {:ok, %{"金額" => 1200}}] = output.rows
-    assert {:error, {:row_errors, [{1, ^errors}, {2, ^amount}]}} = Csvtl.unparse(output)
+    assert [{:error, ^first}, {:error, ^second}, {:ok, %{"金額" => 1200}}] = output.rows
+    assert {:error, {:row_errors, [{1, ^first}, {2, ^second}]}} = Csvtl.unparse(output)
     assert Csvtl.transform(text, rule) == Csvtl.unparse(output)
   end
 
@@ -60,10 +65,16 @@ defmodule Csvtl.ApiTest do
 
     assert {:ok, data} = Csvtl.parse("利用日,利用店名・商品名,利用金額\n2026/01/02,書店,1200", rule.from)
 
-    assert {:ok, %{rows: [{:error, %{"金額" => %{reason: {:expected, :integer}}}}]}} =
+    assert {:ok,
+            %{
+              rows: [
+                {:error,
+                 %{"店名" => {:ok, "書店"}, "金額" => {:error, %{reason: {:expected, :integer}}}}}
+              ]
+            }} =
              Csvtl.transform(data, invalid)
 
-    assert {:error, {:row_errors, [{1, %{"利用金額" => %{reason: {:expected, :integer}}}}]}} =
+    assert {:error, {:row_errors, [{1, %{"利用金額" => {:error, %{reason: {:expected, :integer}}}}}]}} =
              Csvtl.unparse(%{data | rows: [{:ok, %{"利用金額" => "1200"}}]})
   end
 

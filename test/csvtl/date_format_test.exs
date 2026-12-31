@@ -45,7 +45,7 @@ defmodule Csvtl.DateFormatTest do
     input = "利用日,店名\n2024/02/29,書店\n2024/03/01, cafe \n"
     assert transform(input, mixed()) == {:ok, "日付,摘要\r\n2024-02-29,本\r\n2024-03-01,CAFE\r\n"}
 
-    assert {:error, {:row_errors, [{1, %{"摘要" => %{reason: :empty_shop}}}]}} =
+    assert {:error, {:row_errors, [{1, %{"摘要" => {:error, %{reason: :empty_shop}}}}]}} =
              transform("利用日,店名\n2024/02/29,\n", mixed())
   end
 
@@ -90,7 +90,13 @@ defmodule Csvtl.DateFormatTest do
   test "failed results identify the output column" do
     assert {:ok, data} = parse("利用日,店名\n2026/01/02,\n2026/01/03,書店", source())
 
-    assert {:ok, %{rows: [{:error, %{"摘要" => %{reason: :empty_shop}}}, {:ok, %{"摘要" => "書店"}}]}} =
+    assert {:ok,
+            %{
+              rows: [
+                {:error, %{"摘要" => {:error, %{reason: :empty_shop}}}},
+                {:ok, %{"摘要" => "書店"}}
+              ]
+            }} =
              transform(data, normalize())
   end
 end

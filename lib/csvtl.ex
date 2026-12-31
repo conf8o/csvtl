@@ -101,7 +101,9 @@ defmodule Csvtl do
 
   @doc """
   CSV定義に従い、表を読めたら `{:ok, data}`、読めない場合は `{:error, reason}` を返します。
-  `data.rows` には入力順に `{:ok, row}` または `{:error, errors}` が入ります。
+  `data.rows` には入力順に成功行 `{:ok, row}` または失敗行 `{:error, cells}` が入ります。
+  `cells` は全定義列の名前に `{:ok, value}` または `{:error, %{reason: reason, raw: raw}}` を対応させます。
+  列数が合わない行は `{:error, :wrong_column_count}` です。
   """
   defdelegate parse(text, definition), to: Csvtl.Parser
 
