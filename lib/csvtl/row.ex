@@ -1,13 +1,8 @@
 defmodule Csvtl.Row do
-  @moduledoc false
+  @moduledoc "列名と値を対応付けた行を扱います。"
 
-  def collect(columns, evaluate) do
-    results = Enum.map(columns, &{&1.name, evaluate.(&1)})
-
-    if Enum.any?(results, &match?({_, {:error, _}}, &1)) do
-      {:error, Map.new(results)}
-    else
-      {:ok, Map.new(results, fn {name, {:ok, value}} -> {name, value} end)}
-    end
+  @doc "行に `Csvtl.InvalidValue` が1つでも含まれる場合に true を返します。"
+  def invalid?(row) do
+    Enum.any?(row, fn {_, value} -> match?(%Csvtl.InvalidValue{}, value) end)
   end
 end

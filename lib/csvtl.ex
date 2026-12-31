@@ -8,7 +8,7 @@ defmodule Csvtl do
   で実行できます。
   """
 
-  alias Csvtl.Types
+  alias Csvtl.{InvalidValue, Row, Types}
   alias NimbleCSV.RFC4180, as: CSV
 
   @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は先頭の `options` 内で `header_line` を使って指定できます。"
@@ -101,9 +101,9 @@ defmodule Csvtl do
 
   @doc """
   CSV定義に従い、表を読めたら `{:ok, data}`、読めない場合は `{:error, reason}` を返します。
-  `data.rows` には入力順に成功行 `{:ok, row}` または失敗行 `{:error, cells}` が入ります。
-  `cells` は全定義列の名前に `{:ok, value}` または `{:error, %{reason: reason, raw: raw}}` を対応させます。
-  列数が合わない行は `{:error, :wrong_column_count}` です。
+  `data.rows` は入力順に並んだ行のマップです。各列に型変換済みの値または
+  `%Csvtl.InvalidValue{}` が入り、`Csvtl.Row.invalid?/1` で不正値の有無を判定できます。
+  列数が合わない場合は `{:error, {:wrong_column_count, 明細番号}}` を返します。
   """
   defdelegate parse(text, definition), to: Csvtl.Parser
 
@@ -136,8 +136,9 @@ defmodule Csvtl do
           map_rows(rows, rule.to.columns, fn row, column ->
             resolve = Map.fetch!(resolvers, column.name)
 
-            with {:ok, value} <- wrap(resolve.(row)) do
-              Types.validate(column, value)
+            case wrap(resolve.(row)) do
+              {:ok, value} -> InvalidValue.from_result(Types.validate(column, value), value)
+              {:error, reason} -> %InvalidValue{reason: reason}
             end
           end)
 
@@ -146,17 +147,12 @@ defmodule Csvtl do
   end
 
   defp map_rows(rows, columns, evaluate) do
-    Enum.map(rows, fn
-      {:error, _} = error ->
-        error
-
-      {:ok, row} ->
-        Csvtl.Row.collect(columns, fn column ->
-          case evaluate.(row, column) do
-            {:ok, _} = success -> success
-            {:error, reason} -> {:error, %{reason: reason}}
-          end
-        end)
+    Enum.map(rows, fn row ->
+      if Row.invalid?(row) do
+        row
+      else
+        Map.new(columns, fn column -> {column.name, evaluate.(row, column)} end)
+      end
     end)
   end
 
@@ -169,13 +165,15 @@ defmodule Csvtl do
 
     formatted =
       map_rows(rows, columns, fn row, column ->
-        Types.format(column, Map.get(row, column.name))
+        value = Map.get(row, column.name)
+        InvalidValue.from_result(Types.format(column, value), value)
       end)
 
-    errors = for {{:error, error}, index} <- Enum.with_index(formatted, 1), do: {index, error}
+    errors =
+      for {row, index} <- Enum.with_index(formatted, 1), Row.invalid?(row), do: {index, row}
 
     if errors == [] do
-      records = for {:ok, row} <- formatted, do: Enum.map(labels, &Map.fetch!(row, &1))
+      records = for row <- formatted, do: Enum.map(labels, &Map.fetch!(row, &1))
       {:ok, [labels | records] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
     else
       {:error, {:row_errors, errors}}

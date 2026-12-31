@@ -1,5 +1,6 @@
 defmodule Csvtl.ParseTest do
   use ExUnit.Case, async: true
+  alias Csvtl.InvalidValue
   import Csvtl
 
   csv ratings do
@@ -31,30 +32,34 @@ defmodule Csvtl.ParseTest do
     assert data.columns == ratings().columns
 
     errors = %{
-      "日付" => {:error, %{reason: :invalid_date, raw: "2025-02-29"}},
-      "評価" => {:error, %{reason: :below_min, raw: "0"}}
+      "日付" => %InvalidValue{reason: :invalid_date, raw: "2025-02-29"},
+      "評価" => %InvalidValue{reason: :below_min, raw: "0"}
     }
 
     assert data.rows == [
-             {:ok, %{"評価" => 1, "日付" => ~D[2024-02-29]}},
-             {:error, errors},
-             {:ok, %{"評価" => 5, "日付" => ~D[2026-01-02]}}
+             %{"評価" => 1, "日付" => ~D[2024-02-29]},
+             errors,
+             %{"評価" => 5, "日付" => ~D[2026-01-02]}
            ]
 
     assert transform(csv, copy()) == {:error, {:row_errors, [{2, errors}]}}
   end
 
-  test "列数と値の不正は行ごとに返す" do
-    input = "注記\n日付,評価\n2026-01-01\n2026-01-01,6\n2026-01-01,x"
+  test "列数が合わない最初の明細番号を返す" do
+    for record <- ["2026-01-01", "2026-01-01,3,extra"] do
+      input = "注記\n日付,評価\n2026-01-01,3\n#{record}"
+      assert {:error, {:wrong_column_count, 2}} = Csvtl.parse(input, ratings())
+    end
+  end
 
-    assert {:ok,
-            %{
-              rows: [
-                {:error, :wrong_column_count},
-                {:error, %{"評価" => {:error, %{reason: :above_max, raw: "6"}}}},
-                {:error, %{"評価" => {:error, %{reason: :invalid_integer, raw: "x"}}}}
-              ]
-            }} = Csvtl.parse(input, ratings())
+  test "不正なセルと同じ行の日付は型変換した値で取得できる" do
+    input = "注記\n日付,評価\n2026-01-01,6\n2026-01-01,x"
+    assert {:ok, data} = Csvtl.parse(input, ratings())
+
+    assert data.rows == [
+             %{"日付" => ~D[2026-01-01], "評価" => %InvalidValue{reason: :above_max, raw: "6"}},
+             %{"日付" => ~D[2026-01-01], "評価" => %InvalidValue{reason: :invalid_integer, raw: "x"}}
+           ]
 
     refute function_exported?(Csvtl, :parse, 3)
   end
@@ -70,15 +75,15 @@ defmodule Csvtl.ParseTest do
     rule = %{copy() | resolvers: [{"日付", column("日付")}, {"評価", fn _ -> 6 end}]}
     text = "a\n日付,評価\n2026-01-02,5"
 
-    assert {:error, {:row_errors, [{1, %{"評価" => {:error, %{reason: :above_max}}}}]}} =
+    assert {:error, {:row_errors, [{1, %{"評価" => %InvalidValue{reason: :above_max, raw: 6}}}]}} =
              transform(text, rule)
 
     assert {:ok, data} = parse(text, ratings())
-    invalid = %{data | rows: [{:ok, %{"日付" => ~D[2026-01-02], "評価" => 0}}]}
+    invalid = %{data | rows: [%{"日付" => ~D[2026-01-02], "評価" => 0}]}
 
     assert {:error,
             {:row_errors,
-             [{1, %{"日付" => {:ok, "2026-01-02"}, "評価" => {:error, %{reason: :below_min}}}}]}} =
+             [{1, %{"日付" => "2026-01-02", "評価" => %InvalidValue{reason: :below_min, raw: 0}}}]}} =
              unparse(invalid)
   end
 
@@ -108,8 +113,8 @@ defmodule Csvtl.ParseTest do
     assert {:ok,
             %{
               rows: [
-                {:ok, %{"増減" => -1}},
-                {:error, %{"増減" => {:error, %{reason: :below_min, raw: "-2"}}}}
+                %{"増減" => -1},
+                %{"増減" => %InvalidValue{reason: :below_min, raw: "-2"}}
               ]
             }} =
              Csvtl.parse("増減\n-1\n-2", adjustments())
