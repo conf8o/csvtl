@@ -3,12 +3,11 @@ defmodule Csvtl.Row do
 
   def collect(columns, evaluate) do
     results = Enum.map(columns, &{&1.name, evaluate.(&1)})
-    errors = for {name, {:error, error}} <- results, into: %{}, do: {name, error}
 
-    if map_size(errors) == 0 do
-      {:ok, for({name, {:ok, value}} <- results, into: %{}, do: {name, value})}
+    if Enum.any?(results, &match?({_, {:error, _}}, &1)) do
+      {:error, Map.new(results)}
     else
-      {:error, errors}
+      {:ok, Map.new(results, fn {name, {:ok, value}} -> {name, value} end)}
     end
   end
 end
