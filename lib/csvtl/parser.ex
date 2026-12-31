@@ -1,7 +1,7 @@
 defmodule Csvtl.Parser do
   @moduledoc false
   alias NimbleCSV.RFC4180, as: CSV
-  alias Csvtl.Types
+  alias Csvtl.{InvalidValue, Types}
 
   def parse(csv, %{options: options, columns: columns} = definition) do
     line = Keyword.get(options, :header_line, 1)
@@ -14,7 +14,8 @@ defmodule Csvtl.Parser do
 
     with true <- String.valid?(data),
          [headers | records] <- CSV.parse_string(data, skip_headers: false),
-         :ok <- validate_headers(headers, columns) do
+         :ok <- validate_headers(headers, columns),
+         :ok <- validate_width(records, length(headers)) do
       rows = Enum.map(records, &parse_row(&1, headers, columns))
       {:ok, Map.put(definition, :rows, rows)}
     else
@@ -38,19 +39,19 @@ defmodule Csvtl.Parser do
     end
   end
 
-  defp parse_row(fields, labels, _) when length(fields) != length(labels),
-    do: {:error, :wrong_column_count}
+  defp validate_width(records, width) do
+    case Enum.find_index(records, &(length(&1) != width)) do
+      nil -> :ok
+      index -> {:error, {:wrong_column_count, index + 1}}
+    end
+  end
 
   defp parse_row(fields, labels, columns) do
     values = Map.new(Enum.zip(labels, fields))
 
-    Csvtl.Row.collect(columns, fn column ->
+    Map.new(columns, fn column ->
       raw = Map.fetch!(values, column.name)
-
-      case Types.parse(column, raw) do
-        {:ok, _} = success -> success
-        {:error, reason} -> {:error, %{reason: reason, raw: raw}}
-      end
+      {column.name, InvalidValue.from_result(Types.parse(column, raw), raw)}
     end)
   end
 end

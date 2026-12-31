@@ -36,7 +36,7 @@ defmodule Csvtl.DSLTest do
 
     assert {:ok, implicit} = Csvtl.parse(csv, Example.implicit())
     assert {:ok, explicit} = Csvtl.parse(csv, Example.explicit())
-    assert implicit.rows == [{:ok, %{"利用日" => ~D[2026-01-02]}}]
+    assert implicit.rows == [%{"利用日" => ~D[2026-01-02]}]
     assert implicit.rows == explicit.rows
     assert Csvtl.unparse(implicit) == Csvtl.unparse(explicit)
   end
@@ -110,8 +110,8 @@ defmodule Csvtl.DSLTest do
   end
 
   defp convert(row) do
-    data = Map.put(Card.rakuten(), :rows, [{:ok, row}])
-    assert {:ok, %{rows: [{:ok, converted}]}} = Csvtl.transform(data, Card.rakuten_normalize())
+    data = Map.put(Card.rakuten(), :rows, [row])
+    assert {:ok, %{rows: [converted]}} = Csvtl.transform(data, Card.rakuten_normalize())
     converted
   end
 end
