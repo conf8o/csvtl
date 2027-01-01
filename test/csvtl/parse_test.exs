@@ -20,7 +20,7 @@ defmodule Csvtl.ParseTest do
   end
 
   test "定義に従って読み取り、失敗した行も入力順に保持する" do
-    assert ratings().columns == [
+    assert ratings().schema == [
              %{name: "日付", type: :date, rules: [format: "yyyy-mm-dd"]},
              %{name: "評価", type: :integer, rules: [min: 1, max: 5]}
            ]
@@ -29,14 +29,14 @@ defmodule Csvtl.ParseTest do
 
     assert {:invalid, data} = Csvtl.parse(csv, copy().from)
     assert data.options == [header_line: 2]
-    assert data.columns == ratings().columns
+    assert data.schema == ratings().schema
 
     errors = %{
       "日付" => %InvalidValue{reason: :invalid_date, raw: "2025-02-29"},
       "評価" => %InvalidValue{reason: :below_min, raw: "0"}
     }
 
-    assert data.rows == [
+    assert data.records == [
              %{"評価" => 1, "日付" => ~D[2024-02-29]},
              errors,
              %{"評価" => 5, "日付" => ~D[2026-01-02]}
@@ -56,7 +56,7 @@ defmodule Csvtl.ParseTest do
     input = "注記\n日付,評価\n2026-01-01,6\n2026-01-01,x"
     assert {:invalid, data} = Csvtl.parse(input, ratings())
 
-    assert data.rows == [
+    assert data.records == [
              %{"日付" => ~D[2026-01-01], "評価" => %InvalidValue{reason: :above_max, raw: "6"}},
              %{"日付" => ~D[2026-01-01], "評価" => %InvalidValue{reason: :invalid_integer, raw: "x"}}
            ]
@@ -75,20 +75,20 @@ defmodule Csvtl.ParseTest do
     rule = %{copy() | resolvers: [{"日付", column("日付")}, {"評価", fn _ -> 6 end}]}
     text = "a\n日付,評価\n2026-01-02,5"
 
-    assert {:invalid, %{rows: [%{"評価" => %InvalidValue{reason: :above_max, raw: 6}}]}} =
+    assert {:invalid, %{records: [%{"評価" => %InvalidValue{reason: :above_max, raw: 6}}]}} =
              transform(text, rule)
 
     assert {:ok, data} = parse(text, ratings())
-    invalid = %{data | rows: [%{"日付" => ~D[2026-01-02], "評価" => 0}]}
+    invalid = %{data | records: [%{"日付" => ~D[2026-01-02], "評価" => 0}]}
 
     assert {:error,
-            {:row_errors,
+            {:record_errors,
              [{1, %{"日付" => "2026-01-02", "評価" => %InvalidValue{reason: :below_min, raw: 0}}}]}} =
              unparse(invalid)
   end
 
   test "BOM 付きのヘッダーだけなら明細は空になる" do
-    assert {:ok, %{rows: []}} = Csvtl.parse("注記\n\uFEFF日付,評価\r\n", ratings())
+    assert {:ok, %{records: []}} = Csvtl.parse("注記\n\uFEFF日付,評価\r\n", ratings())
     assert {:error, :invalid_encoding} = Csvtl.parse(<<255>>, adjustments())
   end
 
@@ -112,7 +112,7 @@ defmodule Csvtl.ParseTest do
   test "負の下限のみでも指定できる" do
     assert {:invalid,
             %{
-              rows: [
+              records: [
                 %{"増減" => -1},
                 %{"増減" => %InvalidValue{reason: :below_min, raw: "-2"}}
               ]

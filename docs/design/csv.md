@@ -80,7 +80,7 @@ end
 # ratings() の戻り値
 %{
   options: [],
-  columns: [
+  schema: [
     %{name: "回答日", type: :date, rules: []},
     %{name: "評価", type: :integer, rules: [min: 1, max: 5]},
     %{name: "備考", type: :text, rules: []}
@@ -90,7 +90,7 @@ end
 
 宣言では `format:`、`min:`、`max:` を列名の後に書く。`options` と各列の `rules` は明示した値だけを保持する。例えば `header_line 1` を書くと `options: [header_line: 1]` になり、省略すると `options: []` になる。読み書きするときに、ヘッダー位置は 1、日付書式は `yyyy/mm/dd` を既定値として補う。[変換定義](transformation.md) の `from` と `to` にも同じ構造のマップが入る。
 
-以前の列タプルのリストを参照するコードは、例えば列名の取得を `Enum.map(ratings().columns, & &1.name)` に変更する。変換定義で明示された入力ヘッダー位置は `rule.from.options[:header_line]` で参照できる。省略時は `nil` になる。
+以前の列タプルのリストを参照するコードは、例えば列名の取得を `Enum.map(ratings().schema, & &1.name)` に変更する。変換定義で明示された入力ヘッダー位置は `rule.from.options[:header_line]` で参照できる。省略時は `nil` になる。
 
 ## CSV の読み取り
 

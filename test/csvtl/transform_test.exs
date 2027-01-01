@@ -2,7 +2,7 @@ defmodule Csvtl.TransformTest do
   use ExUnit.Case, async: true
   alias Csvtl.InvalidValue
 
-  test "column returns a reusable accessor for a typed row" do
+  test "column returns a reusable accessor for a typed record" do
     amount = Csvtl.column("利用金額")
     assert amount.(%{"利用金額" => 1200}) == 1200
     assert amount.(%{"利用金額" => -50}) == -50
@@ -27,7 +27,7 @@ defmodule Csvtl.TransformTest do
   test "default date columns reject hyphenated input" do
     input = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
 
-    assert {:invalid, %{rows: [%{"利用日" => %InvalidValue{reason: :invalid_format}}]}} =
+    assert {:invalid, %{records: [%{"利用日" => %InvalidValue{reason: :invalid_format}}]}} =
              Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
   end
 
@@ -59,7 +59,7 @@ defmodule Csvtl.TransformTest do
     end
   end
 
-  test "reports missing columns even without data rows" do
+  test "reports missing columns even without data records" do
     assert {:error, {:missing_columns, ["利用金額"]}} =
              Csvtl.transform("利用日,利用店名・商品名\n", Fixtures.Card.rakuten_normalize())
   end
@@ -114,7 +114,7 @@ defmodule Csvtl.TransformTest do
     refute function_exported?(Csvtl, :transform_row, 2)
   end
 
-  test "each rule sees the original row and the output CSV definition determines output order" do
+  test "each rule sees the original record and the output CSV definition determines output order" do
     assert {:ok, output} = Csvtl.transform("金額\n-50\n0\n20\n", Summary.summarize())
 
     assert NimbleCSV.RFC4180.parse_string(output, skip_headers: false) == [

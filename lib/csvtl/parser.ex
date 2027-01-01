@@ -3,7 +3,7 @@ defmodule Csvtl.Parser do
   alias NimbleCSV.RFC4180, as: CSV
   alias Csvtl.{InvalidValue, Types}
 
-  def parse(csv, %{options: options, columns: columns} = definition) do
+  def parse(csv, %{options: options, schema: schema} = definition) do
     line = Keyword.get(options, :header_line, 1)
 
     data =
@@ -13,11 +13,11 @@ defmodule Csvtl.Parser do
       |> String.replace_prefix("\uFEFF", "")
 
     with true <- String.valid?(data),
-         [headers | records] <- CSV.parse_string(data, skip_headers: false),
-         :ok <- validate_headers(headers, columns),
-         :ok <- validate_width(records, length(headers)) do
-      rows = Enum.map(records, &parse_row(&1, headers, columns))
-      Csvtl.Data.result(definition, rows)
+         [headers | raw_records] <- CSV.parse_string(data, skip_headers: false),
+         :ok <- validate_headers(headers, schema),
+         :ok <- validate_width(raw_records, length(headers)) do
+      records = Enum.map(raw_records, &parse_record(&1, headers, schema))
+      Csvtl.Data.result(definition, records)
     else
       false -> {:error, :invalid_encoding}
       [] -> {:error, {:missing_header, line}}
@@ -27,10 +27,10 @@ defmodule Csvtl.Parser do
     NimbleCSV.ParseError -> {:error, :invalid_csv}
   end
 
-  defp validate_headers(headers, columns) do
+  defp validate_headers(headers, schema) do
     counts = Enum.frequencies(headers)
-    missing = for %{name: name} <- columns, not Map.has_key?(counts, name), do: name
-    duplicates = for %{name: name} <- columns, Map.get(counts, name, 0) > 1, do: name
+    missing = for %{name: name} <- schema, not Map.has_key?(counts, name), do: name
+    duplicates = for %{name: name} <- schema, Map.get(counts, name, 0) > 1, do: name
 
     cond do
       missing != [] -> {:error, {:missing_columns, missing}}
@@ -46,10 +46,10 @@ defmodule Csvtl.Parser do
     end
   end
 
-  defp parse_row(fields, labels, columns) do
+  defp parse_record(fields, labels, schema) do
     values = Map.new(Enum.zip(labels, fields))
 
-    Map.new(columns, fn column ->
+    Map.new(schema, fn column ->
       raw = Map.fetch!(values, column.name)
       {column.name, InvalidValue.from_result(Types.parse(column, raw), raw)}
     end)
