@@ -2,20 +2,21 @@
 
 `definition` は [CSV 定義](csv.md)、`rule` は [変換定義](transformation.md) を表す。
 
-| 呼び出し | 成功時の戻り値 | 失敗時の戻り値 |
-| --- | --- | --- |
-| `Csvtl.parse(text, definition)` | `{:ok, data}` | `{:error, reason}` |
-| `Csvtl.transform(data, rule)` | `{:ok, converted_data}` | `{:error, reason}` |
-| `Csvtl.transform(text, rule)` | `{:ok, converted_text}` | `{:error, reason}` |
-| `Csvtl.unparse(data)` | `{:ok, text}` | `{:error, reason}` |
+| 呼び出し | 全セルが有効 | 不正なセルあり | 処理全体のエラー |
+| --- | --- | --- | --- |
+| `Csvtl.parse(text, definition)` | `{:ok, data}` | `{:invalid, data}` | `{:error, reason}` |
+| `Csvtl.transform(data, rule)` | `{:ok, converted_data}` | `{:invalid, converted_data}` | `{:error, reason}` |
+| `Csvtl.transform(text, rule)` | `{:ok, converted_text}` | `{:invalid, converted_data}` | `{:error, reason}` |
+
+`:invalid` の場合も全行を入力順に保持する。不正なセルの理由と元の値は `%Csvtl.InvalidValue{}` から取得できる。明細が0件の表は `:ok` になる。書き出し専用の [unparse/1](#unparse1) は `:ok` と `:error` を返す。
 
 ## parse/2
 
 CSV 文字列を定義に従って読み取る。定義した列名がヘッダーにないなど、表を作れない場合は `{:error, reason}` を返す。
 
-表を作れた場合は `{:ok, data}` を返す。 **CSV データ** には定義の `options` と `columns` に加えて、入力順に並んだ 行のマップ が `rows` に入る。
+`:ok` と `:invalid` が返す CSV データには定義の `options` と `columns` に加えて、入力順に並んだ行のマップが `rows` に入る。
 
-例えば、`header_line 1` と日付書式 `yyyy/mm/dd` を明示した定義を使う。ヘッダーが `利用日,利用金額` で、明細が `2026/01/02,1200` と `2026/02/30,500` の場合、`data` は次の形になる。
+例えば、`header_line 1` と日付書式 `yyyy/mm/dd` を明示した定義を使う。ヘッダーが `利用日,利用金額` で、明細が `2026/01/02,1200` と `2026/02/30,500` の場合、2行目の日付が存在しないため `{:invalid, data}` を返す。`data` は次の形になる。
 
 ```elixir
 %{
@@ -34,39 +35,24 @@ CSV 文字列を定義に従って読み取る。定義した列名がヘッダ�
 }
 ```
 
-各列には型変換済みの値を直接格納する。パースに失敗したセルだけが **InvalidValue** になり、入力文字列を `raw` に、失敗理由を `reason` に保持する。日付に誤りがあっても金額は整数として参照できる。
-
-列数がヘッダーと異なる場合は列と値の対応が確定しないため、表全体を `{:error, {:wrong_column_count, 明細番号}}` として返す。明細番号はヘッダーを除いて1から数え、最初の不一致を示す。
-
-## Csvtl.Row.invalid?/1
-
-行に `%Csvtl.InvalidValue{}` が含まれていれば `true` を返す。セルを修正すると、次の判定には修正後の値が使われる。
+各列には型変換済みの値を直接格納する。パースに文字列を変換し、不正なセルがあれば明細番号、列名、理由、元の値を取り出す例。
 
 ```elixir
-[_, row] = data.rows
-Csvtl.Row.invalid?(row) # true
-Csvtl.Row.invalid?(Map.put(row, "利用日", ~D[2026-02-28])) # false
-```
+case Csvtl.transform(text, Card.rakuten_normalize()) do
+  {:ok, csv} ->
+    {:ok, csv}
 
-## transform/2
+  {:invalid, data} ->
+    cells =
+      for {row, index} <- Enum.with_index(data.rows, 1),
+          {name, %Csvtl.InvalidValue{} = cell} <- row do
+        {index, name, cell.reason, cell.raw}
+      end
 
-入力と同じ形式の値を `{:ok, value}` に包んで返す。変換全体が失敗した場合は `{:error, reason}` を返す。
+    {:invalid, cells}
 
-- CSV データを渡すと、不正値を含む行は入力列のまま同じ位置に残し、ほかの行に変換規則を適用する。出力列の検証に失敗した場合は検証前の値を `InvalidValue.raw` に保持する。変換規則が `{:error, reason}` を返した場合は `raw` が `nil` になる。変換後の `options` と `columns` は出力定義 `rule.to` のものになる。
-- CSV 文字列を渡すと、入力定義 `rule.from` でパースし、変換して書き出す。行エラーが残っていると書き出せないため、`{:error, reason}` を返す。
-
-入力データの `columns` が `rule.from.columns` と異なる場合は `{:error, :incompatible_columns}`、出力列の変換規則が足りない場合は `{:error, {:missing_resolvers, names}}` を返す。加工結果の型が出力列に合わない場合は、その列のエラーに `{:expected, type}` を記録する。
-
-失敗したセルだけを取り出したい場合は、書き出す前の CSV データを取得する。
-
-```elixir
-rule = Card.rakuten_normalize()
-
-with {:ok, data} <- Csvtl.parse(text, rule.from),
-     {:ok, converted} <- Csvtl.transform(data, rule) do
-  for row <- converted.rows, {name, %Csvtl.InvalidValue{} = error} <- row do
-    {name, error}
-  end
+  {:error, reason} ->
+    {:error, reason}
 end
 ```
 

@@ -17,7 +17,7 @@ defmodule Csvtl.Parser do
          :ok <- validate_headers(headers, columns),
          :ok <- validate_width(records, length(headers)) do
       rows = Enum.map(records, &parse_row(&1, headers, columns))
-      {:ok, Map.put(definition, :rows, rows)}
+      Csvtl.Data.result(definition, rows)
     else
       false -> {:error, :invalid_encoding}
       [] -> {:error, {:missing_header, line}}

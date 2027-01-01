@@ -46,7 +46,7 @@ defmodule Csvtl.DateFormatTest do
     input = "利用日,店名\n2024/02/29,書店\n2024/03/01, cafe \n"
     assert transform(input, mixed()) == {:ok, "日付,摘要\r\n2024-02-29,本\r\n2024-03-01,CAFE\r\n"}
 
-    assert {:error, {:row_errors, [{1, %{"摘要" => %InvalidValue{reason: :empty_shop, raw: nil}}}]}} =
+    assert {:invalid, %{rows: [%{"摘要" => %InvalidValue{reason: :empty_shop, raw: nil}}]}} =
              transform("利用日,店名\n2024/02/29,\n", mixed())
   end
 
@@ -64,11 +64,21 @@ defmodule Csvtl.DateFormatTest do
   end
 
   test "requires the declared separator, fixed widths and a real date" do
-    for input <- ["2025/02/29", "2024-02-29", "2024/2/29", "2024/02-29", "2024/02/29x"] do
-      assert {:error, _} = transform("利用日,店名\n#{input},書店", normalize())
+    cases = [
+      {"2025/02/29", :invalid_date},
+      {"2024-02-29", :invalid_format},
+      {"2024/2/29", :invalid_format},
+      {"2024/02-29", :invalid_format},
+      {"2024/02/29x", :invalid_format}
+    ]
+
+    for {input, reason} <- cases do
+      assert {:invalid, %{rows: [row]}} = transform("利用日,店名\n#{input},書店", normalize())
+      assert row["利用日"] == %InvalidValue{reason: reason, raw: input}
     end
 
-    assert {:error, _} = transform("日付,摘要\n2024/02/29,書店", reverse_dates())
+    assert {:invalid, %{rows: [row]}} = transform("日付,摘要\n2024/02/29,書店", reverse_dates())
+    assert row["日付"] == %InvalidValue{reason: :invalid_format, raw: "2024/02/29"}
   end
 
   test "date declarations reject unsupported formats during expansion" do
@@ -91,7 +101,7 @@ defmodule Csvtl.DateFormatTest do
   test "failed results identify the output column" do
     assert {:ok, data} = parse("利用日,店名\n2026/01/02,\n2026/01/03,書店", source())
 
-    assert {:ok,
+    assert {:invalid,
             %{
               rows: [
                 %{"摘要" => %InvalidValue{reason: :empty_shop, raw: nil}},

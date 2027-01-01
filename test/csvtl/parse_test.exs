@@ -27,7 +27,7 @@ defmodule Csvtl.ParseTest do
 
     csv = "注記\n評価,日付,備考\n1,2024-02-29,ok\n0,2025-02-29,x\n5,2026-01-02,ok"
 
-    assert {:ok, data} = Csvtl.parse(csv, copy().from)
+    assert {:invalid, data} = Csvtl.parse(csv, copy().from)
     assert data.options == [header_line: 2]
     assert data.columns == ratings().columns
 
@@ -42,7 +42,7 @@ defmodule Csvtl.ParseTest do
              %{"評価" => 5, "日付" => ~D[2026-01-02]}
            ]
 
-    assert transform(csv, copy()) == {:error, {:row_errors, [{2, errors}]}}
+    assert transform(csv, copy()) == {:invalid, data}
   end
 
   test "列数が合わない最初の明細番号を返す" do
@@ -54,7 +54,7 @@ defmodule Csvtl.ParseTest do
 
   test "不正なセルと同じ行の日付は型変換した値で取得できる" do
     input = "注記\n日付,評価\n2026-01-01,6\n2026-01-01,x"
-    assert {:ok, data} = Csvtl.parse(input, ratings())
+    assert {:invalid, data} = Csvtl.parse(input, ratings())
 
     assert data.rows == [
              %{"日付" => ~D[2026-01-01], "評価" => %InvalidValue{reason: :above_max, raw: "6"}},
@@ -75,7 +75,7 @@ defmodule Csvtl.ParseTest do
     rule = %{copy() | resolvers: [{"日付", column("日付")}, {"評価", fn _ -> 6 end}]}
     text = "a\n日付,評価\n2026-01-02,5"
 
-    assert {:error, {:row_errors, [{1, %{"評価" => %InvalidValue{reason: :above_max, raw: 6}}}]}} =
+    assert {:invalid, %{rows: [%{"評価" => %InvalidValue{reason: :above_max, raw: 6}}]}} =
              transform(text, rule)
 
     assert {:ok, data} = parse(text, ratings())
@@ -110,7 +110,7 @@ defmodule Csvtl.ParseTest do
   end
 
   test "負の下限のみでも指定できる" do
-    assert {:ok,
+    assert {:invalid,
             %{
               rows: [
                 %{"増減" => -1},

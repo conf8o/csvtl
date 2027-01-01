@@ -65,4 +65,4 @@ end
 
 `resolve` は通常の値と Result の両方を受け取る。最後の式に [outcome](functions.md#outcome1) を付けても省略しても、通常の値と `{:ok, value}` は同じ出力値になる。
 
-`resolve` が `{:error, reason}` を返した場合、[Csvtl.transform/2](api.md#transform2) はその行を失敗として扱い、後続の行も変換する。
+`resolve` が `{:error, reason}` を返した場合、[Csvtl.transform/2](api.md#transform2) はその出力セルに `%Csvtl.InvalidValue{}` を格納し、後続の行も変換して `{:invalid, converted_data}` を返す。

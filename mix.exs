@@ -21,7 +21,8 @@ defmodule Csvtl.MixProject do
 
   defp deps do
     [
-      {:nimble_csv, "~> 1.3"}
+      {:nimble_csv, "~> 1.3"},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false}
     ]
   end
 end

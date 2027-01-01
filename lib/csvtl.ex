@@ -100,7 +100,8 @@ defmodule Csvtl do
   defp wrap(value), do: {:ok, value}
 
   @doc """
-  CSV定義に従い、表を読めたら `{:ok, data}`、読めない場合は `{:error, reason}` を返します。
+  CSV定義に従って読み取り、全セルが有効なら `{:ok, data}`、不正値があれば
+  `{:invalid, data}`、表を作れない場合は `{:error, reason}` を返します。
   `data.rows` は入力順に並んだ行のマップです。各列に型変換済みの値または
   `%Csvtl.InvalidValue{}` が入り、`Csvtl.Row.invalid?/1` で不正値の有無を判定できます。
   列数が合わない場合は `{:error, {:wrong_column_count, 明細番号}}` を返します。
@@ -109,10 +110,11 @@ defmodule Csvtl do
 
   @doc """
   CSVデータまたは文字列を変換し、同じ形式で `{:ok, value}` を返します。
-  行エラーはデータに残し、文字列への書き出し時には `{:error, reason}` を返します。
+  不正値が残る場合は文字列入力でも `{:invalid, converted_data}` を返します。
+  変換全体を実行できない場合は `{:error, reason}` を返します。
   """
   def transform(text, rule) when is_binary(text) do
-    with {:ok, data} <- parse(text, rule.from),
+    with {status, data} when status in [:ok, :invalid] <- parse(text, rule.from),
          {:ok, converted} <- transform(data, rule) do
       unparse(converted)
     end
@@ -142,7 +144,7 @@ defmodule Csvtl do
             end
           end)
 
-        {:ok, Map.put(rule.to, :rows, converted)}
+        Csvtl.Data.result(rule.to, converted)
     end
   end
 

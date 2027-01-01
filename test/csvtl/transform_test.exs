@@ -27,7 +27,7 @@ defmodule Csvtl.TransformTest do
   test "default date columns reject hyphenated input" do
     input = "利用日,利用店名・商品名,利用金額\n2026-12-25,書店,1200\n"
 
-    assert {:error, {:row_errors, [{1, %{"利用日" => %InvalidValue{reason: :invalid_format}}}]}} =
+    assert {:invalid, %{rows: [%{"利用日" => %InvalidValue{reason: :invalid_format}}]}} =
              Csvtl.transform(input, Fixtures.Card.rakuten_normalize())
   end
 
