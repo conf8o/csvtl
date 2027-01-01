@@ -66,8 +66,8 @@ defmodule Csvtl.ParseTest do
 
   test "ファイル単位の失敗を区別する" do
     assert {:error, {:missing_header, 2}} = Csvtl.parse("", ratings())
-    assert {:error, {:missing_columns, ["評価"]}} = Csvtl.parse("a\n日付", ratings())
-    assert {:error, {:duplicate_columns, ["評価"]}} = Csvtl.parse("a\n日付,評価,評価", ratings())
+    assert {:error, {:missing_column_names, ["評価"]}} = Csvtl.parse("a\n日付", ratings())
+    assert {:error, {:duplicate_column_names, ["評価"]}} = Csvtl.parse("a\n日付,評価,評価", ratings())
     assert {:error, :invalid_csv} = Csvtl.parse("a\n日付,評価\n\"oops", ratings())
   end
 

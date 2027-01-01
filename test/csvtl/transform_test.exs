@@ -59,8 +59,8 @@ defmodule Csvtl.TransformTest do
     end
   end
 
-  test "reports missing columns even without data records" do
-    assert {:error, {:missing_columns, ["利用金額"]}} =
+  test "reports missing column names even without data records" do
+    assert {:error, {:missing_column_names, ["利用金額"]}} =
              Csvtl.transform("利用日,利用店名・商品名\n", Fixtures.Card.rakuten_normalize())
   end
 

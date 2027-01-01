@@ -13,10 +13,10 @@ defmodule Csvtl.Parser do
       |> String.replace_prefix("\uFEFF", "")
 
     with true <- String.valid?(data),
-         [headers | raw_records] <- CSV.parse_string(data, skip_headers: false),
-         :ok <- validate_headers(headers, schema),
-         :ok <- validate_width(raw_records, length(headers)) do
-      records = Enum.map(raw_records, &parse_record(&1, headers, schema))
+         [column_names | raw_records] <- CSV.parse_string(data, skip_headers: false),
+         :ok <- validate_column_names(column_names, schema),
+         :ok <- validate_width(raw_records, length(column_names)) do
+      records = Enum.map(raw_records, &parse_record(&1, column_names, schema))
       Csvtl.Data.result(definition, records)
     else
       false -> {:error, :invalid_encoding}
@@ -27,14 +27,14 @@ defmodule Csvtl.Parser do
     NimbleCSV.ParseError -> {:error, :invalid_csv}
   end
 
-  defp validate_headers(headers, schema) do
-    counts = Enum.frequencies(headers)
+  defp validate_column_names(column_names, schema) do
+    counts = Enum.frequencies(column_names)
     missing = for %{name: name} <- schema, not Map.has_key?(counts, name), do: name
     duplicates = for %{name: name} <- schema, Map.get(counts, name, 0) > 1, do: name
 
     cond do
-      missing != [] -> {:error, {:missing_columns, missing}}
-      duplicates != [] -> {:error, {:duplicate_columns, duplicates}}
+      missing != [] -> {:error, {:missing_column_names, missing}}
+      duplicates != [] -> {:error, {:duplicate_column_names, duplicates}}
       true -> :ok
     end
   end
@@ -46,8 +46,8 @@ defmodule Csvtl.Parser do
     end
   end
 
-  defp parse_record(fields, labels, schema) do
-    values = Map.new(Enum.zip(labels, fields))
+  defp parse_record(fields, column_names, schema) do
+    values = Map.new(Enum.zip(column_names, fields))
 
     Map.new(schema, fn column ->
       raw = Map.fetch!(values, column.name)
