@@ -47,9 +47,9 @@ defmodule Fixtures.Card do
 
     # 第2引数を省略すると、入力行全体を受け取る
     resolve "摘要" do
-      row ->
-        shop = String.trim(row["利用店名・商品名"])
-        "#{shop}（#{row["利用金額"]}円）"
+      record ->
+        shop = String.trim(record["利用店名・商品名"])
+        "#{shop}（#{record["利用金額"]}円）"
     end
   end
 end

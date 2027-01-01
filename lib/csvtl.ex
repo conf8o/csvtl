@@ -8,7 +8,7 @@ defmodule Csvtl do
   で実行できます。
   """
 
-  alias Csvtl.{InvalidValue, Row, Types}
+  alias Csvtl.{InvalidValue, Record, Types}
   alias NimbleCSV.RFC4180, as: CSV
 
   @doc "CSVの列名と型を順番に定義します。入力時のヘッダー位置は先頭の `options` 内で `header_line` を使って指定できます。"
@@ -23,7 +23,7 @@ defmodule Csvtl do
       raise ArgumentError, "header_line must be a positive integer, got: #{inspect(line)}"
     end
 
-    columns =
+    schema =
       Enum.map(declarations, fn
         {:options, _, [[do: _]]} ->
           raise ArgumentError, "options block must precede all CSV columns"
@@ -40,7 +40,7 @@ defmodule Csvtl do
       end)
 
     quote do
-      def unquote(name)(), do: unquote(Macro.escape(%{options: options, columns: columns}))
+      def unquote(name)(), do: unquote(Macro.escape(%{options: options, schema: schema}))
     end
   end
 
@@ -85,12 +85,12 @@ defmodule Csvtl do
 
     {label,
      quote do
-       fn row -> unquote(function).(unquote(accessor).(row)) end
+       fn record -> unquote(function).(unquote(accessor).(record)) end
      end}
   end
 
   @doc "入力行から指定した列の値を取得する関数を返します。"
-  def column(name), do: fn row -> Map.fetch!(row, name) end
+  def column(name), do: fn record -> Map.fetch!(record, name) end
 
   @doc "出力値を明示します。通常の値を成功結果に包み、既存の Result はそのまま返します。"
   def outcome(value), do: wrap(value)
@@ -102,8 +102,8 @@ defmodule Csvtl do
   @doc """
   CSV定義に従って読み取り、全セルが有効なら `{:ok, data}`、不正値があれば
   `{:invalid, data}`、表を作れない場合は `{:error, reason}` を返します。
-  `data.rows` は入力順に並んだ行のマップです。各列に型変換済みの値または
-  `%Csvtl.InvalidValue{}` が入り、`Csvtl.Row.invalid?/1` で不正値の有無を判定できます。
+  `data.schema` は宣言順の列定義、`data.records` は入力順の行マップのリストです。各列に型変換済みの値または
+  `%Csvtl.InvalidValue{}` が入り、`Csvtl.Record.invalid?/1` で不正値の有無を判定できます。
   列数が合わない場合は `{:error, {:wrong_column_count, 明細番号}}` を返します。
   """
   defdelegate parse(text, definition), to: Csvtl.Parser
@@ -120,25 +120,25 @@ defmodule Csvtl do
     end
   end
 
-  def transform(%{columns: columns, rows: rows}, rule) do
+  def transform(%{schema: schema, records: records}, rule) do
     resolvers = Map.new(rule.resolvers)
 
     missing =
-      for column <- rule.to.columns, not Map.has_key?(resolvers, column.name), do: column.name
+      for column <- rule.to.schema, not Map.has_key?(resolvers, column.name), do: column.name
 
     cond do
-      columns != rule.from.columns ->
-        {:error, :incompatible_columns}
+      schema != rule.from.schema ->
+        {:error, :incompatible_schema}
 
       missing != [] ->
         {:error, {:missing_resolvers, missing}}
 
       true ->
         converted =
-          map_rows(rows, rule.to.columns, fn row, column ->
+          map_records(records, rule.to.schema, fn record, column ->
             resolve = Map.fetch!(resolvers, column.name)
 
-            case wrap(resolve.(row)) do
+            case wrap(resolve.(record)) do
               {:ok, value} -> InvalidValue.from_result(Types.validate(column, value), value)
               {:error, reason} -> %InvalidValue{reason: reason}
             end
@@ -148,37 +148,39 @@ defmodule Csvtl do
     end
   end
 
-  defp map_rows(rows, columns, evaluate) do
-    Enum.map(rows, fn row ->
-      if Row.invalid?(row) do
-        row
+  defp map_records(records, schema, evaluate) do
+    Enum.map(records, fn record ->
+      if Record.invalid?(record) do
+        record
       else
-        Map.new(columns, fn column -> {column.name, evaluate.(row, column)} end)
+        Map.new(schema, fn column -> {column.name, evaluate.(record, column)} end)
       end
     end)
   end
 
   @doc """
-  列の宣言順と書式で `{:ok, text}` を返します。行エラーがある場合は
-  `{:error, {:row_errors, errors}}` を返し、明細番号は1から数えます。
+  列の宣言順と書式で `{:ok, text}` を返します。レコードエラーがある場合は
+  `{:error, {:record_errors, errors}}` を返し、明細番号は1から数えます。
   """
-  def unparse(%{columns: columns, rows: rows}) do
-    labels = Enum.map(columns, & &1.name)
+  def unparse(%{schema: schema, records: records}) do
+    labels = Enum.map(schema, & &1.name)
 
     formatted =
-      map_rows(rows, columns, fn row, column ->
-        value = Map.get(row, column.name)
+      map_records(records, schema, fn record, column ->
+        value = Map.get(record, column.name)
         InvalidValue.from_result(Types.format(column, value), value)
       end)
 
     errors =
-      for {row, index} <- Enum.with_index(formatted, 1), Row.invalid?(row), do: {index, row}
+      for {record, index} <- Enum.with_index(formatted, 1),
+          Record.invalid?(record),
+          do: {index, record}
 
     if errors == [] do
-      records = for row <- formatted, do: Enum.map(labels, &Map.fetch!(row, &1))
-      {:ok, [labels | records] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
+      fields = for record <- formatted, do: Enum.map(labels, &Map.fetch!(record, &1))
+      {:ok, [labels | fields] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
     else
-      {:error, {:row_errors, errors}}
+      {:error, {:record_errors, errors}}
     end
   end
 end

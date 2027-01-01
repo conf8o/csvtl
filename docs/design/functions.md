@@ -6,7 +6,7 @@
 
 ```elixir
 def column(name) do
-  fn row -> Map.fetch!(row, name) end
+  fn record -> Map.fetch!(record, name) end
 end
 ```
 
