@@ -45,10 +45,10 @@ defmodule Csvtl.ParseTest do
     assert transform(csv, copy()) == {:invalid, data}
   end
 
-  test "列数が合わない最初の明細番号を返す" do
+  test "フィールド数が合わない最初の明細番号を返す" do
     for record <- ["2026-01-01", "2026-01-01,3,extra"] do
       input = "注記\n日付,評価\n2026-01-01,3\n#{record}"
-      assert {:error, {:wrong_column_count, 2}} = Csvtl.parse(input, ratings())
+      assert {:error, {:wrong_field_count, 2}} = Csvtl.parse(input, ratings())
     end
   end
 
@@ -66,8 +66,8 @@ defmodule Csvtl.ParseTest do
 
   test "ファイル単位の失敗を区別する" do
     assert {:error, {:missing_header, 2}} = Csvtl.parse("", ratings())
-    assert {:error, {:missing_columns, ["評価"]}} = Csvtl.parse("a\n日付", ratings())
-    assert {:error, {:duplicate_columns, ["評価"]}} = Csvtl.parse("a\n日付,評価,評価", ratings())
+    assert {:error, {:missing_column_names, ["評価"]}} = Csvtl.parse("a\n日付", ratings())
+    assert {:error, {:duplicate_column_names, ["評価"]}} = Csvtl.parse("a\n日付,評価,評価", ratings())
     assert {:error, :invalid_csv} = Csvtl.parse("a\n日付,評価\n\"oops", ratings())
   end
 

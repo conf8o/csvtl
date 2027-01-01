@@ -104,7 +104,7 @@ defmodule Csvtl do
   `{:invalid, data}`、表を作れない場合は `{:error, reason}` を返します。
   `data.schema` は宣言順の列定義、`data.records` は入力順の行マップのリストです。各列に型変換済みの値または
   `%Csvtl.InvalidValue{}` が入り、`Csvtl.Record.invalid?/1` で不正値の有無を判定できます。
-  列数が合わない場合は `{:error, {:wrong_column_count, 明細番号}}` を返します。
+  レコードのフィールド数がヘッダーの列数と異なる場合は `{:error, {:wrong_field_count, 明細番号}}` を返します。
   """
   defdelegate parse(text, definition), to: Csvtl.Parser
 
@@ -163,7 +163,7 @@ defmodule Csvtl do
   `{:error, {:record_errors, errors}}` を返し、明細番号は1から数えます。
   """
   def unparse(%{schema: schema, records: records}) do
-    labels = Enum.map(schema, & &1.name)
+    column_names = Enum.map(schema, & &1.name)
 
     formatted =
       map_records(records, schema, fn record, column ->
@@ -177,8 +177,8 @@ defmodule Csvtl do
           do: {index, record}
 
     if errors == [] do
-      fields = for record <- formatted, do: Enum.map(labels, &Map.fetch!(record, &1))
-      {:ok, [labels | fields] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
+      fields = for record <- formatted, do: Enum.map(column_names, &Map.fetch!(record, &1))
+      {:ok, [column_names | fields] |> CSV.dump_to_iodata() |> IO.iodata_to_binary()}
     else
       {:error, {:record_errors, errors}}
     end

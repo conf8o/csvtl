@@ -77,12 +77,14 @@ defmodule Csvtl.ApiTest do
     assert Csvtl.unparse(data) == {:ok, "利用日,利用店名・商品名,利用金額\r\n"}
   end
 
-  test "rejects malformed CSV, ambiguous headers and mismatched record widths" do
+  test "rejects malformed CSV, duplicate column names and mismatched field counts" do
     header = "利用日,利用店名・商品名,利用金額"
     assert {:error, :invalid_csv} = Csvtl.parse(header <> "\n\"open", Card.rakuten())
-    assert {:error, {:duplicate_columns, ["利用日"]}} = Csvtl.parse(header <> ",利用日", Card.rakuten())
 
-    assert {:error, {:wrong_column_count, 1}} =
+    assert {:error, {:duplicate_column_names, ["利用日"]}} =
+             Csvtl.parse(header <> ",利用日", Card.rakuten())
+
+    assert {:error, {:wrong_field_count, 1}} =
              Csvtl.parse(header <> "\nshort\n2026/01/02,書店,1", Card.rakuten())
   end
 
