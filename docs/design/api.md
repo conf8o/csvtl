@@ -19,6 +19,7 @@ CSV 文字列を定義に従って読み取る。定義した列名がヘッダ�
 | 指定した行にヘッダーがない | `{:missing_header, 行番号}` |
 | ヘッダーに必須の列名がない | `{:missing_column_names, 列名のリスト}` |
 | ヘッダーで必須の列名が重複している | `{:duplicate_column_names, 列名のリスト}` |
+| レコードのフィールド数がヘッダーの列数と異なる | `{:wrong_field_count, 最初に不一致となった明細番号}` |
 
 CSV 定義の `schema` は列名・型・規則を宣言順に並べたリスト。`:ok` と `:invalid` が返す CSV データは定義の `options` と `schema` を保持し、各行のマップを入力順に `records` に格納する。
 

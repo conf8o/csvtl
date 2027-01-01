@@ -15,7 +15,7 @@ defmodule Csvtl.Parser do
     with true <- String.valid?(data),
          [column_names | raw_records] <- CSV.parse_string(data, skip_headers: false),
          :ok <- validate_column_names(column_names, schema),
-         :ok <- validate_width(raw_records, length(column_names)) do
+         :ok <- validate_field_count(raw_records, length(column_names)) do
       records = Enum.map(raw_records, &parse_record(&1, column_names, schema))
       Csvtl.Data.result(definition, records)
     else
@@ -39,10 +39,10 @@ defmodule Csvtl.Parser do
     end
   end
 
-  defp validate_width(records, width) do
-    case Enum.find_index(records, &(length(&1) != width)) do
+  defp validate_field_count(records, expected_count) do
+    case Enum.find_index(records, &(length(&1) != expected_count)) do
       nil -> :ok
-      index -> {:error, {:wrong_column_count, index + 1}}
+      index -> {:error, {:wrong_field_count, index + 1}}
     end
   end
 
